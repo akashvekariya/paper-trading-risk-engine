@@ -1,0 +1,33 @@
+# Hooks run from the project virtualenv (uv), so versions match pyproject.toml / uv.lock
+# and pre-commit does not download a second copy of each tool.
+repos:
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run --frozen mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: unit-tests
+        name: unit tests (domain + risk)
+        entry: uv run --frozen pytest -q tests/unit tests/property -x
+        language: system
+        pass_filenames: false
+        stages: [pre-push]
+  - repo: local
+    hooks:
+      - id: no-large-files
+        name: block large files
+        entry: bash -c 'for f in "$@"; do s=$(wc -c <"$f"); if [ "$s" -gt 1500000 ]; then echo "$f is $s bytes"; exit 1; fi; done' --
+        language: system
