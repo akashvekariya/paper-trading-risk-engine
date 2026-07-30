@@ -1,0 +1,79 @@
+# Pre-trade risk limits. docs/risk-methodology.md explains how each number is sized;
+# `python -m desk.risk.calibrate` recomputes the suggested values from the same inputs.
+# Notional and P&L amounts are in USD. Simulated-time durations are in simulated seconds,
+# breaker durations in wall-clock seconds.
+
+[desk]
+capital = 10_000_000
+max_gross_notional = 20_000_000   # 2.0x capital, sized from stressed correlation (see doc)
+max_net_notional = 8_000_000
+var_limit = 300_000               # 1-day 99% parametric VaR, 3% of capital
+var_confidence = 0.99
+
+[kill_switch]
+drawdown_limit = 100_000          # intraday, from peak equity: about 1/3 of the VaR limit
+daily_loss_limit = 200_000        # from start-of-day equity: halts until a person releases it
+cooldown_s = 900                  # 15 simulated minutes reduce-only after a drawdown trip
+
+[breaker]
+max_rejects = 8
+window_s = 10.0
+cooldown_s = 30.0
+
+[instruments.FUTA]
+max_order_qty = 20
+max_order_notional = 4_000_000
+max_position = 30
+fat_finger_bps = 100
+fat_finger_sigmas = 8.0
+max_quote_age_s = 5.0
+
+[instruments.FUTB]
+max_order_qty = 100
+max_order_notional = 3_000_000
+max_position = 150
+fat_finger_bps = 100
+fat_finger_sigmas = 8.0
+max_quote_age_s = 5.0
+
+[instruments.PERPX]
+max_order_qty = 2_500
+max_order_notional = 1_500_000
+max_position = 4_000
+fat_finger_bps = 200
+fat_finger_sigmas = 8.0
+max_quote_age_s = 5.0
+
+[instruments.ETFX]
+max_order_qty = 40_000
+max_order_notional = 3_000_000
+max_position = 60_000
+fat_finger_bps = 100
+fat_finger_sigmas = 8.0
+max_quote_age_s = 5.0
+
+[strategies.default]
+max_gross_notional = 1_000_000
+max_net_notional = 500_000
+var_limit = 25_000
+max_orders_per_sec = 50
+
+[strategies.mr_spread]
+max_gross_notional = 10_000_000
+max_net_notional = 2_000_000      # a spread book should be close to flat in notional
+var_limit = 150_000
+max_orders_per_sec = 20
+
+[strategies.trend_vt]
+max_gross_notional = 8_000_000
+max_net_notional = 8_000_000
+var_limit = 200_000
+max_orders_per_sec = 20
+
+# A manually traded book with tight limits (used by the Bruno collection).
+[strategies.manual]
+max_gross_notional = 2_000_000
+max_net_notional = 1_000_000
+var_limit = 50_000
+max_orders_per_sec = 1
+max_position = { FUTA = 10, FUTB = 50, PERPX = 2_000, ETFX = 20_000 }
