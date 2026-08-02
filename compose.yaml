@@ -1,0 +1,239 @@
+# paper-trading-desk: every published port is bound to 127.0.0.1.
+# Default services: postgres, redis, migrate (one-shot), gateway, exchange, recorder, strategy,
+# marketsim (runs one seeded session, then exits), grafana.
+# Optional profiles: insight (Redis Insight), load (k6), notebook (JupyterLab), tools (recon).
+
+name: paper-trading-desk
+
+x-desk-image: &desk-image
+  image: paper-trading-desk:dev
+  pull_policy: never
+
+x-desk-env: &desk-env
+  DESK_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-desk}:${POSTGRES_PASSWORD:-desk-dev-only}@postgres:5432/${POSTGRES_DB:-desk}
+  DESK_REDIS_URL: redis://redis:6379/0
+  DESK_LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  DESK_LOG_JSON: "true"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-desk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-desk-dev-only}
+      POSTGRES_DB: ${POSTGRES_DB:-desk}
+      GRAFANA_DB_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana-reader-dev-only}
+    command: ["postgres", "-c", "shared_buffers=128MB", "-c", "max_connections=60"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:${PG_PORT:-15432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # Streams are transport, not the system of record (Postgres is), so no persistence.
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "768mb"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  migrate:
+    <<: *desk-image
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: runtime
+    command: ["alembic", "upgrade", "head"]
+    environment: *desk-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  gateway:
+    <<: *desk-image
+    command: ["python", "-m", "desk.gateway"]
+    environment:
+      <<: *desk-env
+      DESK_SERVICE_NAME: gateway
+      DESK_RISK_LIMITS_PATH: /app/config/risk_limits.toml
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-18000}:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/healthz', timeout=2)"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+
+  exchange:
+    <<: *desk-image
+    command: ["python", "-m", "desk.exchange"]
+    environment:
+      <<: *desk-env
+      DESK_SERVICE_NAME: exchange
+    depends_on:
+      redis:
+        condition: service_healthy
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
+  recorder:
+    <<: *desk-image
+    command: ["python", "-m", "desk.recorder"]
+    environment:
+      <<: *desk-env
+      DESK_SERVICE_NAME: recorder
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  strategy:
+    <<: *desk-image
+    command: ["python", "-m", "desk.strategy"]
+    environment:
+      <<: *desk-env
+      DESK_SERVICE_NAME: strategy
+      DESK_GATEWAY_URL: http://gateway:8000
+    depends_on:
+      gateway:
+        condition: service_healthy
+    restart: unless-stopped
+
+  marketsim:
+    <<: *desk-image
+    command: ["python", "-m", "desk.marketsim"]
+    environment:
+      <<: *desk-env
+      DESK_SERVICE_NAME: marketsim
+      DESK_SEED: ${SIM_SEED:-42}
+      DESK_SPEED: ${SIM_SPEED:-10}
+      DESK_START: ${SIM_START:-2026-03-02T07:30:00+00:00}
+      DESK_DURATION_S: ${SIM_DURATION_S:-32400}
+      DESK_STRESS_START_S: ${SIM_STRESS_START_S:-3000}
+      DESK_STRESS_DURATION_S: ${SIM_STRESS_DURATION_S:-600}
+    depends_on:
+      gateway:
+        condition: service_healthy
+      exchange:
+        condition: service_started
+      strategy:
+        condition: service_started
+      recorder:
+        condition: service_started
+    # One seeded session per `up`: restarting would replay the session into the same database.
+    restart: "no"
+
+  grafana:
+    image: grafana/grafana-oss:12.1.1
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-desk-admin-dev-only}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/desk-overview.json
+      DESK_PG_DB: ${POSTGRES_DB:-desk}
+      DESK_PG_READER_PASSWORD: ${GRAFANA_DB_PASSWORD:-grafana-reader-dev-only}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-13000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/api/health | grep -q ok"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+
+  # ---- optional profiles -------------------------------------------------------------------
+
+  tools:
+    <<: *desk-image
+    profiles: ["tools"]
+    command: ["python", "-m", "desk.recon"]
+    environment:
+      <<: *desk-env
+      DESK_SERVICE_NAME: tools
+      DESK_LOG_JSON: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  redisinsight:
+    image: redis/redisinsight:2.70.0
+    profiles: ["insight"]
+    ports:
+      - "127.0.0.1:${REDISINSIGHT_PORT:-15540}:5540"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  k6:
+    image: grafana/k6:1.4.2
+    profiles: ["load"]
+    command: ["run", "/scripts/orders.js"]
+    environment:
+      GATEWAY_URL: http://gateway:8000
+      K6_VUS: ${K6_VUS:-20}
+      K6_DURATION: ${K6_DURATION:-30s}
+    volumes:
+      - ./load:/scripts:ro
+    depends_on:
+      gateway:
+        condition: service_healthy
+
+  jupyter:
+    image: paper-trading-desk-notebook:dev
+    profiles: ["notebook"]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: notebook
+    environment:
+      <<: *desk-env
+      JUPYTER_TOKEN: ${JUPYTER_TOKEN:-desk-notebook-dev-only}
+    volumes:
+      - ./notebooks:/home/desk/work/notebooks
+      - ./docs/figures:/home/desk/work/figures
+    ports:
+      - "127.0.0.1:${JUPYTER_PORT:-18889}:8888"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  grafana-data:

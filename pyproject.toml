@@ -54,11 +54,12 @@ select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "RUF", "PL", "PT", "ASYNC"
 ignore = [
     "PLR0913",  # too many arguments: domain constructors are explicit on purpose
     "PLR2004",  # magic values: thresholds live in config, tests compare literals
+    "PLR0917",  # positional-parameter count: covered by PLR0913 being off, keyword-only used where it helps
     "RUF001",
 ]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["PLR0915", "PLC0415", "PT018", "PLR0917", "RUF059"]
+"tests/**" = ["PLR0915", "PLC0415", "PT018", "RUF059"]
 "migrations/**" = ["E501"]
 
 [tool.mypy]
@@ -85,6 +86,9 @@ markers = [
     "integration: brings up the docker compose stack and runs a seeded session (slow)",
 ]
 addopts = "-m 'not integration' --strict-markers"
+filterwarnings = [
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]
 
 [tool.coverage.run]
 source = ["desk"]
