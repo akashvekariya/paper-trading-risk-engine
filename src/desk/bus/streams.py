@@ -91,3 +91,38 @@ async def _handle(
         log.exception("handler_failed", stream=stream, entry_id=entry_id)
         await _dead_letter(redis, stream, entry_id, fields, repr(exc))
     await redis.xack(stream, group, entry_id)
+
+
+BatchHandler = Callable[[list[Fields]], Awaitable[None]]
+
+
+async def consume_batches(
+    redis: Redis,
+    stream: str,
+    group: str,
+    consumer: str,
+    handler: BatchHandler,
+    stop: asyncio.Event,
+    *,
+    batch: int = 500,
+    block_ms: int = 500,
+) -> None:
+    """Like `consume` for one stream, but hands whole batches to the handler and acks them
+    together after it returns (used by the tick recorder for bulk inserts)."""
+    await ensure_group(redis, stream, group)
+    cursor = "0"
+    while not stop.is_set():
+        resp: Any = await redis.xreadgroup(
+            group,
+            consumer,
+            {stream: cursor},
+            count=batch,
+            block=None if cursor == "0" else block_ms,
+        )
+        entries: list[tuple[str, dict[str, str]]] = resp[0][1] if resp else []
+        if cursor == "0" and not entries:
+            cursor = ">"
+            continue
+        if entries:
+            await handler([fields for _, fields in entries])
+            await redis.xack(stream, group, *[entry_id for entry_id, _ in entries])
