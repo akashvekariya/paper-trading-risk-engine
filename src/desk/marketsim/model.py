@@ -74,20 +74,28 @@ class MarketModel:
             return base + (ev.vol_mult - base) * _decay(since, ev.recovery_halflife_s)
         return base
 
-    def _scheduled_drift(self, symbol: str, phase: str) -> float:
+    def _scheduled_drift(self, symbol: str, phase: str, since: float) -> float:
         ev = self.sc.stress
         if phase == "melt_up":
             return ev.melt_up.get(symbol, 0.0) / ev.melt_up_s
         if phase == "stress":
-            return ev.crash.get(symbol, 0.0) / self.sc.stress_duration_s
+            tau = self.sc.stress_duration_s / ev.crash_front_load
+            norm = tau * (1 - math.exp(-self.sc.stress_duration_s / tau))
+            return ev.crash.get(symbol, 0.0) * math.exp(-since / tau) / norm
         return 0.0
 
-    def _basis_target(self, phase: str, since: float) -> float:
+    def _basis_target(self, t: float) -> float:
         ev = self.sc.stress
-        if phase == "stress":
-            return ev.basis_dislocation * min(1.0, since / (0.6 * self.sc.stress_duration_s))
-        if phase == "recovery":
-            return ev.basis_dislocation * _decay(since, ev.basis_recovery_halflife_s)
+        s0 = self.sc.stress_start_s
+        s1 = s0 + self.sc.stress_duration_s
+        if s0 - ev.basis_creep_s <= t < s0:
+            return ev.basis_creep * (t - (s0 - ev.basis_creep_s)) / ev.basis_creep_s
+        if s0 <= t < s1:
+            ramp = min(1.0, (t - s0) / (0.6 * self.sc.stress_duration_s))
+            start = ev.basis_creep + ev.basis_gap
+            return start + (ev.basis_dislocation - start) * ramp
+        if t >= s1:
+            return ev.basis_dislocation * _decay(t - s1, ev.basis_recovery_halflife_s)
         return 0.0
 
     # ---- dynamics ---------------------------------------------------------------------------
@@ -102,22 +110,24 @@ class MarketModel:
             shock = p.drift_sd_per_s * math.sqrt(1 - a * a) * self.rng.standard_normal()
             self.drift[sym] = self.drift[sym] * a + shock
 
-    def _factor_returns(self, dt: float, v: float, phase: str) -> dict[str, float]:
+    def _factor_returns(self, dt: float, v: float, phase: str, since: float) -> dict[str, float]:
         chol = self._chol_stress if phase == "stress" else self._chol_normal
         shocks = chol @ self.rng.standard_normal(3)
         out = {}
         for i, sym in enumerate(FACTOR_SYMBOLS):
             p = INSTRUMENT_PARAMS[sym]
             sigma = p.daily_vol / math.sqrt(SECONDS_PER_DAY) * v * math.sqrt(dt)
-            mu = (self.drift[sym] + self._scheduled_drift(sym, phase)) * dt
-            out[sym] = mu + sigma * float(shocks[i])
+            mu = (self.drift[sym] + self._scheduled_drift(sym, phase, since)) * dt
+            gap = self.sc.stress.gap.get(sym, 0.0) if phase == "stress" and since < dt else 0.0
+            out[sym] = mu + sigma * float(shocks[i]) + gap
         return out
 
-    def _update_basis(self, dt: float, v: float, phase: str, since: float) -> None:
+    def _update_basis(self, dt: float, v: float, t: float, gap: bool) -> None:
         kappa = math.log(2.0) / self.sc.spread_halflife_s
         sigma = self.sc.spread_sd * math.sqrt(2 * kappa)  # stationary sd = spread_sd
-        target = self._basis_target(phase, since)
-        self.basis += kappa * (target - self.basis) * dt
+        if gap:
+            self.basis += self.sc.stress.basis_gap
+        self.basis += kappa * (self._basis_target(t) - self.basis) * dt
         self.basis += sigma * v * math.sqrt(dt) * self.rng.standard_normal()
 
     def _update_funding(self, dt: float, phase: str) -> None:
@@ -179,9 +189,9 @@ class MarketModel:
         self._update_regime(dt)
         self._update_drifts(dt)
         v = self._vol_mult(phase, since)
-        rets = self._factor_returns(dt, v, phase)
+        rets = self._factor_returns(dt, v, phase, since)
         old_basis = self.basis
-        self._update_basis(dt, v, phase, since)
+        self._update_basis(dt, v, t, gap=phase == "stress" and since < dt)
         self._update_funding(dt, phase)
         for sym, r in rets.items():
             self.log_price[sym] += r

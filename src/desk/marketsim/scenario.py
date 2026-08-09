@@ -48,7 +48,14 @@ class StressEvent:
     crash: MappingProxyType[str, float] = field(
         default_factory=lambda: MappingProxyType({"FUTA": -0.04, "PERPX": -0.10, "ETFX": -0.035})
     )
-    basis_dislocation: float = -0.015  # FUTB underperforms FUTA by 1.5% at the trough
+    gap: MappingProxyType[str, float] = field(
+        default_factory=lambda: MappingProxyType({"FUTA": -0.012, "PERPX": -0.03, "ETFX": -0.01})
+    )  # instantaneous move on the first stressed step: nobody can trade out of a gap
+    crash_front_load: float = 3.0  # crash drift decays as exp(-3 t / duration): front-loaded
+    basis_creep: float = -0.006  # the pair starts to decouple before the vol spike ...
+    basis_creep_s: float = 1200.0  # ... over the 20 minutes before the event
+    basis_gap: float = -0.004
+    basis_dislocation: float = -0.018  # FUTB underperforms FUTA by 1.8% at the trough
     funding_target: float = -0.003  # perp funding goes deeply negative
     melt_up_s: float = 1800.0  # rally before the event (trend followers get long)
     melt_up: MappingProxyType[str, float] = field(
