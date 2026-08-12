@@ -95,3 +95,20 @@ def test_engine_decides_on_grid_once_all_symbols_quoted() -> None:
     assert decision.mids == {"FUTA": 5000.0, "FUTB": 2000.0}
     assert engine.on_quote(make_quote("FUTB", "1999.9", "2000.1", ts=t)) is None  # once
     assert client_order_id("mr", "FUTA", t) == "mr-FUTA-20260302T080010"
+
+
+def test_engine_counts_pending_cancels_in_reduce_only_mode() -> None:
+    from desk.strategy.engine import Decision
+
+    trend = TrendVolTarget(TrendParams(min_obs=1))
+    engine = StrategyEngine([trend], interval_s=10)
+    engine.quotes = dict(QUOTES) | {"PERPX": make_quote("PERPX", "59999.5", "60000.5")}
+    for _ in range(3):
+        trend.on_sample({"PERPX": 60000.0, "ETFX": 100.0})
+    pending = WorkingOrder("w1", "ETFX", Side.SELL, Decimal("100.01"), 300, cancel_requested=True)
+    decision = Decision(datetime(2026, 3, 2, 8, tzinfo=UTC), {"PERPX": 60000.0, "ETFX": 100.0})
+    plan = engine.plan(trend, decision, {"ETFX": 1000}, [pending], allows_new_risk=False)
+    sells = [o for o in plan.orders if o.symbol == "ETFX"]
+    assert sells
+    assert sells[0].side is Side.SELL
+    assert sells[0].qty <= 700  # never more than position minus the sell already in flight

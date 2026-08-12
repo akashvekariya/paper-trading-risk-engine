@@ -72,10 +72,16 @@ class StrategyEngine:
         *,
         allows_new_risk: bool,
     ) -> Plan:
+        # Orders with a cancel in flight may still fill: count them as if they will, so the
+        # strategy neither over-trades nor sends "reductions" the gateway sees as new risk.
+        effective = dict(positions)
+        for w in working:
+            if w.cancel_requested:
+                effective[w.symbol] = effective.get(w.symbol, 0) + w.side.sign * w.leaves
         targets = strat.targets(decision.mids)
         if not allows_new_risk:
-            targets = reduce_only(targets, positions)
-        return plan_orders(targets, positions, working, self.quotes, passive=strat.passive)
+            targets = reduce_only(targets, effective)
+        return plan_orders(targets, effective, working, self.quotes, passive=strat.passive)
 
 
 def client_order_id(strategy_id: str, symbol: str, ts: datetime) -> str:
