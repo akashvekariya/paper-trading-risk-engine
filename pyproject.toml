@@ -61,6 +61,7 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["PLR0915", "PLC0415", "PT018", "RUF059"]
 "migrations/**" = ["E501"]
+"grafana/build_dashboard.py" = ["E501"]  # SQL strings read better unwrapped
 
 [tool.mypy]
 python_version = "3.12"

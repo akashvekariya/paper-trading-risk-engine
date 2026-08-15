@@ -1,0 +1,59 @@
+# One alert rule: desk intraday drawdown above 75% of the kill-switch limit (100k).
+# It fires before the kill switch trips, which is the point: a person gets a warning first.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: desk-risk
+    folder: Desk
+    interval: 30s
+    rules:
+      - uid: desk-drawdown-warning
+        title: Desk drawdown above 75% of kill-switch limit
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: desk-postgres
+            model:
+              refId: A
+              editorMode: code
+              format: time_series
+              rawQuery: true
+              rawSql: >-
+                SELECT wall_ts AS time, drawdown::float8 AS drawdown
+                FROM pnl_snapshots
+                WHERE book = 'DESK' AND $__timeFilter(wall_ts)
+                ORDER BY 1
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: reduce
+              expression: A
+              reducer: last
+              settings:
+                mode: dropNN
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: B
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [75000]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: Desk drawdown {{ $values.B }} is above 75k (kill switch trips at 100k)
+          description: >-
+            Intraday drawdown from peak equity, from pnl_snapshots (book DESK).
+            See docs/runbook.md, section "Kill switch".
+        labels:
+          severity: warning
+          team: desk
+        isPaused: false

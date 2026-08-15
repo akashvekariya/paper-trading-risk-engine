@@ -1,0 +1,22 @@
+# Grafana reads the desk's Postgres directly with a read-only role (created by
+# docker/postgres/10-grafana-reader.sh). No Prometheus: Postgres is the source of truth.
+apiVersion: 1
+datasources:
+  - name: Desk Postgres
+    uid: desk-postgres
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: grafana_reader
+    isDefault: true
+    editable: false
+    jsonData:
+      database: ${DESK_PG_DB}
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 10
+      maxIdleConns: 4
+      connMaxLifetime: 14400
+    secureJsonData:
+      password: ${DESK_PG_READER_PASSWORD}
