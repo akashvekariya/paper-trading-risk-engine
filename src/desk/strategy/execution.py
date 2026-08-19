@@ -67,6 +67,7 @@ def plan_orders(
     passive: bool,
     band_frac: float = 0.10,
     max_clip_notional: float = DEFAULT_CLIP_NOTIONAL,
+    cross_bps: float = 0.0,
 ) -> Plan:
     cancels: list[str] = []
     orders: list[OrderIntent] = []
@@ -78,10 +79,7 @@ def plan_orders(
             cancels += [w.order_id for w in live]
             continue
         side = Side.BUY if delta > 0 else Side.SELL
-        if passive:
-            price = quote.bid if side is Side.BUY else quote.ask
-        else:
-            price = quote.ask if side is Side.BUY else quote.bid
+        price = _limit_price(sym, side, quote, passive=passive, cross_bps=cross_bps)
         qty = min(abs(delta), clip_qty(sym, price, max_clip_notional))
         keep = (
             passive
@@ -101,3 +99,16 @@ def plan_orders(
 def clip_qty(symbol: str, price: Decimal, clip_notional: float) -> int:
     per_contract = float(price * get_instrument(symbol).multiplier)
     return max(1, int(clip_notional // per_contract))
+
+
+def _limit_price(
+    symbol: str, side: Side, quote: Quote, *, passive: bool, cross_bps: float
+) -> Decimal:
+    """Near touch for passive orders; far touch plus `cross_bps` of room for aggressive ones."""
+    if passive:
+        return quote.bid if side is Side.BUY else quote.ask
+    inst = get_instrument(symbol)
+    room = Decimal(str(cross_bps)) / Decimal(10_000)
+    if side is Side.BUY:
+        return inst.ceil_price(quote.ask * (1 + room))
+    return inst.floor_price(quote.bid * (1 - room))

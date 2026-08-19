@@ -2,26 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 import pytest
 
 from desk.domain.enums import KillSwitchStatus
 from desk.domain.positions import rebuild_positions
-from desk.domain.risk.limits import RiskLimits
-from desk.marketsim.scenario import Scenario
-from desk.replay import ReplayResult, run_session
+from desk.replay import ReplayResult
 
 
-@pytest.fixture(scope="module")
-def session(limits: RiskLimits) -> ReplayResult:
-    import asyncio
-
-    scenario = Scenario(
-        seed=42, start=datetime(2026, 3, 2, 7, 45, tzinfo=UTC), step_s=1.0, duration_s=1800,
-        stress_start_s=1200, stress_duration_s=600,
-    )  # fmt: skip
-    return asyncio.run(run_session(scenario, limits))
+@pytest.fixture
+def session(replay_session: ReplayResult) -> ReplayResult:
+    return replay_session
 
 
 def test_session_trades_and_trips_kill_switch_in_stress(session: ReplayResult) -> None:

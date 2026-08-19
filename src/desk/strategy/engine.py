@@ -31,6 +31,9 @@ def default_strategies(
     ]
 
 
+DERISK_CROSS_BPS = 25.0
+
+
 def is_decision_time(ts: datetime, interval_s: float) -> bool:
     return ts.timestamp() % interval_s == 0
 
@@ -81,7 +84,14 @@ class StrategyEngine:
         targets = strat.targets(decision.mids)
         if not allows_new_risk:
             targets = reduce_only(targets, effective)
-        return plan_orders(targets, effective, working, self.quotes, passive=strat.passive)
+        # De-risking under the kill switch crosses the spread with room to spare: a passive sell
+        # in a falling market rarely fills, and an IOC at the touch arrives after the touch has
+        # moved. The limit still caps slippage (and stays inside the gateway's fat-finger band).
+        if allows_new_risk:
+            return plan_orders(targets, effective, working, self.quotes, passive=strat.passive)
+        return plan_orders(
+            targets, effective, working, self.quotes, passive=False, cross_bps=DERISK_CROSS_BPS
+        )
 
 
 def client_order_id(strategy_id: str, symbol: str, ts: datetime) -> str:

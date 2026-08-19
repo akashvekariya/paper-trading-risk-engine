@@ -15,6 +15,9 @@ from desk.domain.instruments import Instrument, get_instrument
 from desk.domain.models import Fill, Frozen, FundingPayment, Position
 
 AVG_PRICE_QUANTUM: Final = Decimal("1e-10")
+# Money is held at the precision Postgres stores (NUMERIC(28,10)), so a value read back from
+# the database is identical to the one computed here. Reconciliation relies on that.
+MONEY_QUANTUM: Final = Decimal("1e-10")
 ZERO: Final = Decimal(0)
 
 
@@ -47,8 +50,8 @@ def apply_fill(
         update={
             "qty": q1,
             "avg_price": avg.quantize(AVG_PRICE_QUANTUM),
-            "realized_pnl": realized,
-            "fees": position.fees + fill.fee,
+            "realized_pnl": realized.quantize(MONEY_QUANTUM),
+            "fees": (position.fees + fill.fee).quantize(MONEY_QUANTUM),
             "cash_flow": position.cash_flow - dq * fill.price * inst.multiplier,
             "last_fill_seq": max(position.last_fill_seq, seq),
         }
@@ -58,7 +61,8 @@ def apply_fill(
 def apply_funding(position: Position, payment: FundingPayment) -> Position:
     if (payment.strategy_id, payment.symbol) != (position.strategy_id, position.symbol):
         raise ValueError("funding payment applied to wrong book")
-    return position.model_copy(update={"funding": position.funding + payment.amount})
+    funding = (position.funding + payment.amount).quantize(MONEY_QUANTUM)
+    return position.model_copy(update={"funding": funding})
 
 
 def funding_amount(qty: int, mark: Decimal, rate: Decimal, instrument: Instrument) -> Decimal:

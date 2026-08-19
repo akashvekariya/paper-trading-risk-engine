@@ -112,3 +112,5 @@ def test_engine_counts_pending_cancels_in_reduce_only_mode() -> None:
     assert sells
     assert sells[0].side is Side.SELL
     assert sells[0].qty <= 700  # never more than position minus the sell already in flight
+    assert sells[0].tif is TimeInForce.IOC  # de-risking crosses the spread ...
+    assert sells[0].limit_price == Decimal("99.74")  # ... with 25 bps of room below the bid

@@ -4,6 +4,7 @@ so they run on the same event loop as the app."""
 from __future__ import annotations
 
 from collections.abc import Iterator
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -170,7 +171,7 @@ def test_fills_update_order_positions_and_pnl(client: TestClient) -> None:
     assert got["avg_fill_price"] == "100.004"
     positions = client.get("/positions", params={"strategy_id": "api-test"}).json()
     assert positions[0]["qty"] == 100
-    assert positions[0]["fees"] == "0.30"
+    assert Decimal(positions[0]["fees"]) == Decimal("0.30")
     open_orders = client.get("/orders", params={"open": True}).json()
     assert open_orders == []
     pnl = client.get("/pnl").json()
@@ -198,7 +199,7 @@ def test_funding_report_updates_position(client: TestClient) -> None:
     client.portal.call(service.on_exec_report, funding("api-test", 100, "-0.60"))
     client.portal.call(service.on_exec_report, funding("api-test", 100, "-0.60"))  # duplicate
     pos = client.get("/positions").json()
-    assert pos[0]["funding"] == "-0.60"
+    assert Decimal(pos[0]["funding"]) == Decimal("-0.60")
 
 
 def test_read_endpoints(client: TestClient) -> None:
