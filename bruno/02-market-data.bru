@@ -1,0 +1,26 @@
+meta {
+  name: Market data (sets prices)
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/marketdata
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const q = Object.fromEntries(res.getBody().map((x) => [x.symbol, x]));
+  const tick = (p, t) => (Math.round(p / t) * t).toFixed(t < 1 ? String(t).split(".")[1].length : 0);
+  bru.setVar("futaAsk", q.FUTA.ask);
+  bru.setVar("futaFatFinger", tick(Number(q.FUTA.ask) * 1.05, 0.25));
+  bru.setVar("perpxBid", q.PERPX.bid);
+  bru.setVar("etfxPassiveBid", tick(Number(q.ETFX.bid) * 0.995, 0.01));
+}
+
+tests {
+  test("four instruments quoted", function () {
+    expect(res.getBody().length).to.equal(4);
+  });
+}

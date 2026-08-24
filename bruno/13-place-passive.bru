@@ -1,0 +1,39 @@
+meta {
+  name: Place passive order (to cancel)
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "client_order_id": "{{cid}}",
+    "strategy_id": "{{strategy}}",
+    "symbol": "ETFX",
+    "side": "BUY",
+    "qty": 100,
+    "order_type": "LIMIT",
+    "limit_price": "{{etfxPassiveBid}}",
+    "tif": "GTC"
+  }
+}
+
+script:pre-request {
+  bru.setVar("cid", "bruno-13-" + Date.now());
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
+script:post-response {
+  bru.setVar("restingOrderId", res.getBody().order_id);
+}
+
+tests {
+  test("accepted", function () {
+    expect(res.getBody().status).to.equal("NEW");
+  });
+}

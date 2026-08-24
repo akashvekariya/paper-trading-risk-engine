@@ -1,0 +1,17 @@
+meta {
+  name: Desk P&L and limit use
+  type: http
+  seq: 21
+}
+
+get {
+  url: {{baseUrl}}/pnl
+  body: none
+  auth: none
+}
+
+tests {
+  test("desk book first", function () {
+    expect(res.getBody().books[0].book).to.equal("DESK");
+  });
+}

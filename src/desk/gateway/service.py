@@ -123,30 +123,42 @@ class DeskService(ExecReportsMixin):
     # ---- order entry ------------------------------------------------------------------------
 
     async def submit(self, req: OrderRequest) -> SubmitResult:
+        """Check, reserve and record an order.
+
+        The critical section is in-memory only: the risk decision and the reservation of the
+        order's exposure happen under the lock, the database write after it. Concurrent orders
+        therefore see each other's reservations (never a stale book), while Postgres round trips
+        run in parallel. If the write fails, the reservation is rolled back.
+        """
         started = time.perf_counter()
+        key = (req.strategy_id, req.client_order_id)
+        stored = None
+        if key not in self.state.by_client:  # orders from before a restart live only in Postgres
+            stored = await self.repo.get_order_by_client_id(*key)
         async with self.lock:
-            existing = await self._find_existing(req)
+            existing = self.state.by_client.get(key) or stored
             if existing is not None:
-                if not existing.to_request().same_economics(req):
-                    raise IdempotencyConflictError(
-                        f"client_order_id {req.client_order_id} already used for another order"
-                    )
-                return SubmitResult(existing, duplicate=True, decision=None)
+                return self._replay(existing, req)
             order, decision = self._decide(req)
-            latency_us = int((time.perf_counter() - started) * 1e6)
-            await self._persist_new(order, decision, latency_us)
             self.state.put_order(order)
             if decision.accepted:
                 self.state.created_mono[order.order_id] = self._wall()
+        latency_us = int((time.perf_counter() - started) * 1e6)
+        try:
+            await self._persist_new(order, decision, latency_us)
+        except Exception:
+            self.state.forget(order)
+            raise
         if decision.accepted:
             await self.publisher.send_new(order)
         return SubmitResult(order, duplicate=False, decision=decision)
 
-    async def _find_existing(self, req: OrderRequest) -> Order | None:
-        cached = self.state.by_client.get((req.strategy_id, req.client_order_id))
-        if cached is not None:
-            return cached
-        return await self.repo.get_order_by_client_id(req.strategy_id, req.client_order_id)
+    def _replay(self, existing: Order, req: OrderRequest) -> SubmitResult:
+        if not existing.to_request().same_economics(req):
+            raise IdempotencyConflictError(
+                f"client_order_id {req.client_order_id} already used for another order"
+            )
+        return SubmitResult(existing, duplicate=True, decision=None)
 
     def risk_context(self, strategy_id: str) -> RiskContext:
         ks = self.state.kill_switch
@@ -248,19 +260,21 @@ class DeskService(ExecReportsMixin):
         return order
 
     async def cancel(self, order_id: UUID) -> Order:
+        known = self.state.open_orders.get(order_id) or await self.get_order(order_id)
         async with self.lock:
-            order = await self.get_order(order_id)
+            order = self.state.open_orders.get(order_id) or known
             if order.status.is_terminal:
                 raise OrderNotCancellableError(f"order is {order.status}")
             if order.cancel_requested:
                 return order
-            order = await self._request_cancel_locked(order, "client cancel")
-        await self.publisher.send_cancel(order)
-        return order
+            flagged = request_cancel(order)
+            self.state.put_order(flagged)
+        await self.repo.update_order(flagged, self._cancel_event(order, flagged, "client cancel"))
+        await self.publisher.send_cancel(flagged)
+        return flagged
 
-    async def _request_cancel_locked(self, order: Order, why: str) -> Order:
-        flagged = request_cancel(order)
-        event = OrderEventRecord(
+    def _cancel_event(self, order: Order, flagged: Order, why: str) -> OrderEventRecord:
+        return OrderEventRecord(
             order_id=order.order_id,
             event_type="CANCEL_REQUESTED",
             from_status=order.status.value,
@@ -269,7 +283,10 @@ class DeskService(ExecReportsMixin):
             sim_ts=self.sim_now(),
             detail=why,
         )
-        await self.repo.update_order(flagged, event)
+
+    async def _request_cancel_locked(self, order: Order, why: str) -> Order:
+        flagged = request_cancel(order)
+        await self.repo.update_order(flagged, self._cancel_event(order, flagged, why))
         self.state.put_order(flagged)
         return flagged
 
@@ -351,7 +368,7 @@ class DeskService(ExecReportsMixin):
         )
 
     async def take_snapshot(self) -> Snapshot:
-        async with self.lock:
+        async with self.lock:  # a consistent cut: positions and ledger watermark together
             snap = self.current_snapshot()
-            await self.repo.insert_snapshot(snap)
+        await self.repo.insert_snapshot(snap)
         return snap

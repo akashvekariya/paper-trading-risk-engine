@@ -1,0 +1,37 @@
+meta {
+  name: Reject: rate limit (second order inside 1 s)
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "client_order_id": "{{cid}}",
+    "strategy_id": "{{strategy}}",
+    "symbol": "FUTA",
+    "side": "BUY",
+    "qty": 1,
+    "order_type": "LIMIT",
+    "limit_price": "{{futaAsk}}",
+    "tif": "GTC"
+  }
+}
+
+script:pre-request {
+  bru.setVar("cid", "bruno-5-" + Date.now());
+  await new Promise((r) => setTimeout(r, 0));
+}
+
+tests {
+  test("rejected with RATE_LIMIT", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().status).to.equal("REJECTED");
+    expect(res.getBody().reject_reason).to.equal("RATE_LIMIT");
+  });
+}

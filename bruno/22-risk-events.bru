@@ -1,0 +1,18 @@
+meta {
+  name: Recent risk rejects
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{baseUrl}}/risk/events?rejects_only=true&limit=30
+  body: none
+  auth: none
+}
+
+tests {
+  test("rejects carry a reason", function () {
+    expect(res.getBody().length).to.be.greaterThan(0);
+    expect(res.getBody()[0].reason).to.be.a("string");
+  });
+}

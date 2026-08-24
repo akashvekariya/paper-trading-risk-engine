@@ -1,0 +1,25 @@
+meta {
+  name: Kill switch OFF
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/risk/killswitch
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "action": "release",
+    "reason": "bruno demo done"
+  }
+}
+
+tests {
+  test("trading allowed again", function () {
+    expect(res.getBody().status).to.equal("ARMED");
+    expect(res.getBody().allows_new_risk).to.equal(true);
+  });
+}

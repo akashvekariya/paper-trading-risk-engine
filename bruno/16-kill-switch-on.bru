@@ -1,0 +1,29 @@
+meta {
+  name: Kill switch ON
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/risk/killswitch
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "action": "engage",
+    "reason": "bruno demo"
+  }
+}
+
+tests {
+  test("desk is reduce-only", function () {
+    expect(res.getBody().status).to.equal("MANUAL");
+    expect(res.getBody().allows_new_risk).to.equal(false);
+  });
+}
+
+docs {
+  Desk-wide: open orders are cancelled and only risk-reducing orders pass until released.
+}

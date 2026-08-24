@@ -194,8 +194,12 @@ class PostgresRepository:
         values["wall_updated_ts"] = func.now()
         if ack_latency_ms is not None:
             values["ack_latency_ms"] = ack_latency_ms
+        # Optimistic concurrency: the in-memory state assigns versions in order; a write that
+        # arrives late (a cancel flag persisted after a fill) must not overwrite a newer row.
         await conn.execute(
-            update(t.orders).where(t.orders.c.order_id == order.order_id).values(**values)
+            update(t.orders)
+            .where(t.orders.c.order_id == order.order_id, t.orders.c.version < order.version)
+            .values(**values)
         )
 
     async def update_order(

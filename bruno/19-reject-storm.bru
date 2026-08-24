@@ -1,0 +1,52 @@
+meta {
+  name: Reject: reject-storm breaker
+  type: http
+  seq: 19
+}
+
+post {
+  url: {{baseUrl}}/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "client_order_id": "{{cid}}",
+    "strategy_id": "{{strategy}}",
+    "symbol": "ETFX",
+    "side": "BUY",
+    "qty": 1,
+    "order_type": "LIMIT",
+    "limit_price": "{{etfxPassiveBid}}",
+    "tif": "GTC"
+  }
+}
+
+script:pre-request {
+  // Fire 8 orders that are refused (max order qty) to trip the breaker: 8 rejects in 10 s.
+  const axios = require("axios");
+  const base = bru.getEnvVar("baseUrl");
+  for (let i = 0; i < 8; i++) {
+    await axios.post(`${base}/orders`, {
+      client_order_id: `bruno-storm-${Date.now()}-${i}`,
+      strategy_id: bru.getEnvVar("strategy"),
+      symbol: "FUTA", side: "BUY", qty: 25, order_type: "LIMIT",
+      limit_price: bru.getVar("futaAsk"), tif: "IOC",
+    });
+  }
+  bru.setVar("cid", "bruno-19-" + Date.now());
+}
+
+tests {
+  test("rejected with REJECT_STORM", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().status).to.equal("REJECTED");
+    expect(res.getBody().reject_reason).to.equal("REJECT_STORM");
+  });
+}
+
+docs {
+  After 8 rejects inside 10 s the book is blocked for 30 s, even for valid orders: a strategy
+  looping on rejected orders is malfunctioning and must not flood the gateway or the venue.
+}

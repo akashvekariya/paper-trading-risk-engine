@@ -1,0 +1,42 @@
+meta {
+  name: Place order (IOC at the ask)
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "client_order_id": "{{cid}}",
+    "strategy_id": "{{strategy}}",
+    "symbol": "FUTA",
+    "side": "BUY",
+    "qty": 1,
+    "order_type": "LIMIT",
+    "limit_price": "{{futaAsk}}",
+    "tif": "IOC"
+  }
+}
+
+script:pre-request {
+  bru.setVar("cid", "bruno-3-" + Date.now());
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
+script:post-response {
+  bru.setVar("placedCid", res.getBody().client_order_id);
+  bru.setVar("placedOrderId", res.getBody().order_id);
+}
+
+tests {
+  test("accepted and sent to the venue", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().status).to.equal("NEW");
+    expect(res.getBody().risk.accepted).to.equal(true);
+  });
+}

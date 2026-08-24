@@ -117,3 +117,23 @@ def test_marketdata_covariance_warms_up() -> None:
     assert md.observations >= 3
     assert md.covariance().source == "ewma"
     assert md.sigma_1m()["ETFX"] > 0
+
+
+async def test_late_cancel_flag_write_does_not_overwrite_a_fill(limits: RiskLimits) -> None:
+    repo = MemoryRepository()
+    svc = build_service(limits, repo=repo)
+    o = (await svc.submit(req("race", qty=100))).order
+    await svc.on_exec_report(ack(o.order_id))
+    acked = svc.state.open_orders[o.order_id]
+    from desk.domain.state_machine import request_cancel
+
+    stale = request_cancel(acked)  # version n+1, computed before the fill below
+    await svc.on_exec_report(fill(o.order_id, 100, "100.01", "race-1"))
+    from desk.gateway.records import OrderEventRecord
+
+    event = OrderEventRecord(
+        order_id=o.order_id, event_type="CANCEL_REQUESTED", from_status="ACKED",
+        to_status="ACKED", version=stale.version, sim_ts=T0,
+    )  # fmt: skip
+    await repo.update_order(stale, event)
+    assert repo.orders[o.order_id].status is OrderStatus.FILLED

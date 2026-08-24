@@ -119,7 +119,9 @@ class MemoryRepository:
     async def update_order(
         self, order: Order, event: OrderEventRecord, ack_latency_ms: float | None = None
     ) -> None:
-        self.orders[order.order_id] = order
+        current = self.orders.get(order.order_id)
+        if current is None or current.version < order.version:
+            self.orders[order.order_id] = order
         self.order_events.append(event)
 
     async def record_fill(
@@ -128,7 +130,9 @@ class MemoryRepository:
         if await self.fill_exists(fill.exec_id):
             return False
         self.fills[seq] = fill
-        self.orders[order.order_id] = order
+        current = self.orders.get(order.order_id)
+        if current is None or current.version < order.version:
+            self.orders[order.order_id] = order
         self.positions[(position.strategy_id, position.symbol)] = position
         self.order_events.append(event)
         return True

@@ -1,0 +1,22 @@
+meta {
+  name: Cancel order
+  type: http
+  seq: 14
+}
+
+post {
+  url: {{baseUrl}}/orders/{{restingOrderId}}/cancel
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  await new Promise((r) => setTimeout(r, 1000));
+}
+
+tests {
+  test("cancel requested (the venue confirms asynchronously)", function () {
+    expect(res.getStatus()).to.equal(202);
+    expect(res.getBody().cancel_requested).to.equal(true);
+  });
+}

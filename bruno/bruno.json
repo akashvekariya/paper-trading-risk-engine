@@ -1,0 +1,6 @@
+{
+  "version": "1",
+  "name": "paper-trading-desk",
+  "type": "collection",
+  "ignore": ["node_modules", ".git"]
+}

@@ -1,0 +1,37 @@
+meta {
+  name: Reject: gross exposure
+  type: http
+  seq: 10
+}
+
+post {
+  url: {{baseUrl}}/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "client_order_id": "{{cid}}",
+    "strategy_id": "{{strategy}}",
+    "symbol": "FUTA",
+    "side": "BUY",
+    "qty": 9,
+    "order_type": "LIMIT",
+    "limit_price": "{{futaAsk}}",
+    "tif": "GTC"
+  }
+}
+
+script:pre-request {
+  bru.setVar("cid", "bruno-10-" + Date.now());
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
+tests {
+  test("rejected with GROSS_EXPOSURE", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().status).to.equal("REJECTED");
+    expect(res.getBody().reject_reason).to.equal("GROSS_EXPOSURE");
+  });
+}

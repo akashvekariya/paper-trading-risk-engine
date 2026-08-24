@@ -1,0 +1,18 @@
+meta {
+  name: Positions (manual book)
+  type: http
+  seq: 20
+}
+
+get {
+  url: {{baseUrl}}/positions?strategy_id={{strategy}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("positions listed", function () {
+    expect(res.getStatus()).to.equal(200);
+    expect(res.getBody()).to.be.an("array");
+  });
+}

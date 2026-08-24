@@ -1,0 +1,37 @@
+meta {
+  name: Reject: position limit
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "client_order_id": "{{cid}}",
+    "strategy_id": "{{strategy}}",
+    "symbol": "FUTA",
+    "side": "BUY",
+    "qty": 12,
+    "order_type": "LIMIT",
+    "limit_price": "{{futaAsk}}",
+    "tif": "GTC"
+  }
+}
+
+script:pre-request {
+  bru.setVar("cid", "bruno-9-" + Date.now());
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
+tests {
+  test("rejected with POSITION_LIMIT", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().status).to.equal("REJECTED");
+    expect(res.getBody().reject_reason).to.equal("POSITION_LIMIT");
+  });
+}

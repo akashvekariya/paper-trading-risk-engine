@@ -9,8 +9,8 @@ logged and ignored.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
-from typing import TYPE_CHECKING
+from collections.abc import Callable, Coroutine
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from desk.domain.enums import ExecType, Liquidity, OrderEventType
@@ -41,6 +41,11 @@ class ExecReportsMixin:
         raise NotImplementedError
 
     async def on_exec_report(self, report: ExecReport) -> None:
+        """Apply one venue report. Ledger events (fills, funding) are written under the lock,
+        because they take the next ledger sequence number and move positions. Pure status
+        changes (ack, cancel, reject) update memory under the lock and write afterwards: the
+        orders table keeps the highest version, so a late write cannot overwrite a newer one."""
+        deferred: list[Coroutine[Any, Any, None]] = []
         async with self.lock:
             if report.exec_type is ExecType.FUNDING:
                 await self._on_funding(report)
@@ -53,29 +58,33 @@ class ExecReportsMixin:
                 log.error("report_for_unknown_order", order_id=str(report.order_id))
                 return
             try:
-                await self._dispatch(order, report)
+                deferred = await self._dispatch(order, report)
             except IllegalTransition as exc:
                 await self._on_illegal(order, report, exc)
+        for write in deferred:
+            await write
 
     async def _load_order(self, order_id: UUID | None) -> Order | None:
         if order_id is None:
             return None
         return self.state.open_orders.get(order_id) or await self.repo.get_order(order_id)
 
-    async def _dispatch(self, order: Order, report: ExecReport) -> None:
+    async def _dispatch(self, order: Order, report: ExecReport) -> list[Coroutine[Any, Any, None]]:
         if report.exec_type is ExecType.ACK:
-            await self._transition(order, OrderEvent(type=OrderEventType.ACK, ts=report.ts))
-        elif report.exec_type is ExecType.FILL:
+            return [self._transition(order, OrderEvent(type=OrderEventType.ACK, ts=report.ts))]
+        if report.exec_type is ExecType.FILL:
             await self._on_fill(order, report)
-        elif report.exec_type is ExecType.CANCELLED:
+            return []
+        if report.exec_type is ExecType.CANCELLED:
             event = OrderEvent(type=OrderEventType.CANCEL, ts=report.ts, detail=report.reason)
-            await self._transition(order, event)
-        elif report.exec_type is ExecType.REJECTED:
+            return [self._transition(order, event)]
+        if report.exec_type is ExecType.REJECTED:
             event = OrderEvent(type=OrderEventType.REJECT, ts=report.ts, detail=report.reason)
-            await self._transition(order, event)
-            await self._venue_reject(order, report)
+            return [self._transition(order, event), self._venue_reject(order, report)]
+        return []
 
-    async def _transition(self, order: Order, event: OrderEvent) -> Order:
+    def _transition(self, order: Order, event: OrderEvent) -> Coroutine[Any, Any, None]:
+        """Apply the event in memory now (raises IllegalTransition); return the deferred write."""
         new = apply_event(order, event)
         ack_ms = None
         if event.type is OrderEventType.ACK and order.order_id in self.state.created_mono:
@@ -84,9 +93,8 @@ class ExecReportsMixin:
             order_id=order.order_id, event_type=event.type.value, from_status=order.status.value,
             to_status=new.status.value, version=new.version, sim_ts=event.ts, detail=event.detail,
         )  # fmt: skip
-        await self.repo.update_order(new, record, ack_latency_ms=ack_ms)
         self.state.put_order(new)
-        return new
+        return self.repo.update_order(new, record, ack_latency_ms=ack_ms)
 
     async def _on_fill(self, order: Order, report: ExecReport) -> None:
         if report.exec_id is None or report.price is None:
@@ -128,9 +136,9 @@ class ExecReportsMixin:
         self.state.positions[(position.strategy_id, position.symbol)] = position
         log.info("funding_settled", funding_id=payment.funding_id, amount=str(payment.amount))
 
-    async def _venue_reject(self, order: Order, report: ExecReport) -> None:
+    def _venue_reject(self, order: Order, report: ExecReport) -> Coroutine[Any, Any, None]:
         self._count_reject(order.strategy_id, self._wall())
-        await self.repo.record_risk_event(
+        return self.repo.record_risk_event(
             RiskEventRecord(
                 sim_ts=report.ts, event="VENUE_REJECT", decision="REJECT",
                 reason="VENUE_REJECT", detail=report.reason, order_id=order.order_id,

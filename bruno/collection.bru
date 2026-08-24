@@ -1,0 +1,14 @@
+docs {
+  # paper-trading-desk gateway
+
+  Run against a live stack (`make up`). Most requests trade the `manual` book, whose limits in
+  `config/risk_limits.toml` are deliberately tight (position 10 FUTA, gross 2M, net 1M,
+  VaR 50k, 1 order per second) so each risk check can be shown with one order.
+
+  Requests sleep 1.5 s before sending so the manual book's rate limit and the reject-storm
+  breaker (8 rejects in 10 s) only trigger where a request is meant to trigger them.
+
+  The kill switch is desk-wide: engaging it also puts the running strategies in reduce-only.
+
+  CLI: `npx @usebruno/cli run --env local` from this folder.
+}

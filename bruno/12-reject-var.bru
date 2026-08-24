@@ -1,0 +1,37 @@
+meta {
+  name: Reject: VaR limit (correlation-aware)
+  type: http
+  seq: 12
+}
+
+post {
+  url: {{baseUrl}}/orders
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "client_order_id": "{{cid}}",
+    "strategy_id": "{{strategy}}",
+    "symbol": "PERPX",
+    "side": "SELL",
+    "qty": 1500,
+    "order_type": "LIMIT",
+    "limit_price": "{{perpxBid}}",
+    "tif": "GTC"
+  }
+}
+
+script:pre-request {
+  bru.setVar("cid", "bruno-12-" + Date.now());
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
+tests {
+  test("rejected with VAR_LIMIT", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().status).to.equal("REJECTED");
+    expect(res.getBody().reject_reason).to.equal("VAR_LIMIT");
+  });
+}

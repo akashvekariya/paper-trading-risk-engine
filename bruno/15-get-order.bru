@@ -1,0 +1,21 @@
+meta {
+  name: Get order (cancelled)
+  type: http
+  seq: 15
+}
+
+get {
+  url: {{baseUrl}}/orders/{{restingOrderId}}
+  body: none
+  auth: none
+}
+
+script:pre-request {
+  await new Promise((r) => setTimeout(r, 1500));
+}
+
+tests {
+  test("venue confirmed the cancel", function () {
+    expect(res.getBody().status).to.equal("CANCELLED");
+  });
+}

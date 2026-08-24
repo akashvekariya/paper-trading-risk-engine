@@ -40,6 +40,12 @@ class DeskState:
             self.open_orders.pop(order.order_id, None)
             self.created_mono.pop(order.order_id, None)
 
+    def forget(self, order: Order) -> None:
+        """Undo `put_order` for an order whose persistence failed."""
+        self.by_client.pop((order.strategy_id, order.client_order_id), None)
+        self.open_orders.pop(order.order_id, None)
+        self.created_mono.pop(order.order_id, None)
+
     def books(self, strategy_id: str | None = None) -> dict[str, Book]:
         """Positions plus working quantity per symbol, for one strategy or the whole desk."""
         acc: dict[str, list[int]] = {}

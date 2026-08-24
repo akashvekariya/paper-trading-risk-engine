@@ -18,6 +18,8 @@ def main() -> None:
         port=settings.port,
         log_config=None,
         access_log=False,
+        loop="uvloop",
+        http="httptools",
     )
 
 
