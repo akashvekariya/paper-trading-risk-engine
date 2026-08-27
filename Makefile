@@ -10,8 +10,8 @@ PY := $(UV) run --frozen
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
 
-install: ## create .venv with all dependency groups
-	$(UV) sync --frozen --all-groups
+install: ## create .venv (dev + analysis groups; the notebook group is for the Jupyter image)
+	$(UV) sync --frozen
 
 env: ## create .env from .env.example if missing
 	@test -f .env || cp .env.example .env

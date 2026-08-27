@@ -20,10 +20,10 @@ FROM base AS builder
 COPY --from=uv /uv /bin/uv
 COPY pyproject.toml uv.lock README.md ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project
+    uv sync --frozen --no-default-groups --no-install-project
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-editable
+    uv sync --frozen --no-default-groups --no-editable
 
 FROM base AS runtime
 RUN useradd --create-home --uid 10001 desk
@@ -38,7 +38,7 @@ CMD ["python", "-m", "desk.gateway"]
 # Optional JupyterLab image (compose profile "notebook"); not built unless that profile is used.
 FROM builder AS notebook-builder
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --group analysis --group notebook --no-editable
+    uv sync --frozen --no-default-groups --group analysis --group notebook --no-editable
 
 FROM base AS notebook
 RUN useradd --create-home --uid 10001 desk

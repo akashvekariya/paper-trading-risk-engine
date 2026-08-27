@@ -225,6 +225,7 @@ services:
     environment:
       <<: *desk-env
       JUPYTER_TOKEN: ${JUPYTER_TOKEN:-desk-notebook-dev-only}
+      DESK_RISK_LIMITS_PATH: /app/config/risk_limits.toml
     volumes:
       - ./notebooks:/home/desk/work/notebooks
       - ./docs/figures:/home/desk/work/figures

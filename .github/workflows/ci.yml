@@ -24,7 +24,7 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - name: Install
-        run: uv sync --frozen --all-groups --python ${{ env.PYTHON_VERSION }}
+        run: uv sync --frozen --python ${{ env.PYTHON_VERSION }}
       - name: Ruff
         run: |
           uv run --frozen ruff check .
@@ -51,7 +51,7 @@ jobs:
           version: ${{ env.UV_VERSION }}
           enable-cache: true
       - name: Install
-        run: uv sync --frozen --all-groups --python ${{ env.PYTHON_VERSION }}
+        run: uv sync --frozen --python ${{ env.PYTHON_VERSION }}
       - name: Integration test (compose up, seeded session, recon)
         run: uv run --frozen pytest -m integration -v -s tests/integration
       - name: Compose logs on failure
