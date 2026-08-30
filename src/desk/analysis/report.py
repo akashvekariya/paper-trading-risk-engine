@@ -106,7 +106,7 @@ def fig_attribution(data: SessionData, out: Path) -> None:
     top.plot(s.index, s["signal"], color=SERIES[1], lw=1.6, label="signal (trades at arrival mid)")
     top.axhline(0, color=TEXT_2, lw=0.8)
     top.set_title("Desk P&L attribution: total = signal - execution cost - fees + funding")
-    top.legend(ncol=2, loc="lower left", fontsize=8)
+    top.legend(ncol=2, loc="upper right", fontsize=8)
     _bands(bot, data, label=False)
     for i, col in enumerate(["execution", "fees", "funding"]):
         bot.plot(s.index, s[col], color=SERIES[i + 2], lw=1.6, label=col)
@@ -126,12 +126,12 @@ def fig_drawdown(data: SessionData, out: Path) -> None:
     _bands(top, data)
     top.plot(desk.index, desk["total"], color=SERIES[0], label="desk P&L")
     top.set_title("Desk P&L and intraday drawdown vs the kill-switch limit")
-    top.legend(loc="lower left", fontsize=8)
+    top.legend(loc="upper right", fontsize=8)
     _bands(bot, data, label=False)
     bot.plot(desk.index, desk["drawdown"], color=SERIES[1], label="drawdown from peak")
     bot.axhline(DRAWDOWN_LIMIT, color=CRITICAL, lw=1.2, ls="--", label="limit 100k")
     bot.axhline(0.75 * DRAWDOWN_LIMIT, color=TEXT_2, lw=1, ls=":", label="alert 75k")
-    bot.legend(loc="upper left", fontsize=8)
+    bot.legend(loc="center right", fontsize=8)
     for ax in (top, bot):
         _usd(ax)
     fig.tight_layout()
@@ -151,7 +151,7 @@ def fig_gap(gap: GapReport, data: SessionData, out: Path) -> None:
     )
     left.plot(curves.index, curves["paper"], color=SERIES[1], label="paper desk (actual)")
     left.set_title("Backtest vs paper: same signals, same ticks")
-    left.legend(loc="lower left", fontsize=8)
+    left.legend(loc="lower right", fontsize=8)
     _usd(left)
     comps = gap.components.sort_values()
     right.barh(
@@ -218,9 +218,21 @@ def fig_var(data: SessionData, out: Path) -> dict[str, float]:
     ax.scatter(
         breach.index, breach.to_numpy(), s=28, color=CRITICAL, zorder=5, label="FHS exceedance"
     )
-    ax.set_title("VaR backtest on the desk's one-minute P&L")
+    # The stress minutes are an order of magnitude larger than everything else: keep the
+    # axis on the ordinary minutes and say what is off the chart.
+    lo = 2.5 * float(np.nanpercentile(np.concatenate([-vb.hs.dropna(), -vb.fhs.dropna()]), 10))
+    hi = -0.6 * lo
+    off = vb.pnl[vb.pnl < lo]
+    ax.set_ylim(lo, hi)
+    for ts, v in off.items():
+        arrow = {"arrowstyle": "->", "color": TEXT_2}
+        ax.annotate(
+            f"{v / 1000:,.0f}k", (ts, lo), xytext=(4, 8), textcoords="offset points",
+            color=TEXT, fontsize=8, arrowprops=arrow,
+        )  # fmt: skip
+    ax.set_title("VaR backtest on the desk's one-minute P&L (stress minutes off scale)")
     _usd(ax)
-    ax.legend(ncol=2, loc="lower left", fontsize=8)
+    ax.legend(ncol=2, loc="upper right", fontsize=8)
     fig.tight_layout()
     fig.savefig(out / "var_backtest.png", dpi=150)
     plt.close(fig)
@@ -236,7 +248,7 @@ def fig_market(data: SessionData, out: Path) -> None:
             mids.index, mids[sym] / mids[sym].iloc[0] * 100, color=SERIES[i], lw=1.4, label=sym
         )
     top.set_title("Synthetic market (indexed to 100) and the FUTB-FUTA basis")
-    top.legend(ncol=4, loc="lower left", fontsize=8)
+    top.legend(ncol=3, loc="center right", bbox_to_anchor=(1.0, 0.36), fontsize=8)
     basis = (np.log(mids["FUTB"]) - np.log(mids["FUTA"])) * 1e4
     _bands(bot, data, label=False)
     bot.plot(
@@ -246,7 +258,7 @@ def fig_market(data: SessionData, out: Path) -> None:
         lw=1.4,
         label="log basis (bps, from start)",
     )
-    bot.legend(loc="lower left", fontsize=8)
+    bot.legend(loc="lower right", fontsize=8)
     bot.xaxis.set_major_formatter(_HHMM)
     fig.tight_layout()
     fig.savefig(out / "market.png", dpi=150)

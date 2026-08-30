@@ -1,0 +1,106 @@
+{
+  "session": {
+    "start": "2026-03-02 07:30:01+00:00",
+    "end": "2026-03-02 16:30:00+00:00",
+    "stress": [
+      "2026-03-02 08:20:00+00:00",
+      "2026-03-02 08:29:59+00:00"
+    ]
+  },
+  "counts": {
+    "orders": 1278,
+    "fills": 849,
+    "funding_payments": 2,
+    "risk_rejects": 3,
+    "reject_reasons": {
+      "VAR_LIMIT": 2,
+      "NET_EXPOSURE": 1
+    }
+  },
+  "attribution": {
+    "mr_spread": {
+      "signal": -16995.0,
+      "execution": 1004.0,
+      "fees": -1803.0,
+      "funding": 0.0,
+      "total": -17794.0
+    },
+    "trend_vt": {
+      "signal": -35517.0,
+      "execution": -372.0,
+      "fees": -1815.0,
+      "funding": 414.0,
+      "total": -37291.0
+    },
+    "DESK": {
+      "signal": -52512.0,
+      "execution": 631.0,
+      "fees": -3617.0,
+      "funding": 414.0,
+      "total": -55084.0
+    }
+  },
+  "implementation_shortfall_bps": {
+    "mr_spread | aggressive (IOC)": {
+      "orders": 424,
+      "fill_rate": 0.624,
+      "notional": 177695406.25,
+      "exec_bps": -0.056,
+      "opp_bps": 0.389,
+      "fee_bps": 0.101,
+      "total_bps": 0.434
+    },
+    "trend_vt | aggressive (IOC)": {
+      "orders": 8,
+      "fill_rate": 1.0,
+      "notional": 2696658.692,
+      "exec_bps": 7.897,
+      "opp_bps": 0.0,
+      "fee_bps": 1.337,
+      "total_bps": 9.234
+    },
+    "trend_vt | passive (GTC)": {
+      "orders": 843,
+      "fill_rate": 0.549,
+      "notional": 58229572.69,
+      "exec_bps": -0.302,
+      "opp_bps": 2.615,
+      "fee_bps": 0.25,
+      "total_bps": 2.563
+    }
+  },
+  "backtest_vs_paper": {
+    "tracking (normal)": 27603.0,
+    "tracking (kill switch)": 10958.0,
+    "execution vs mid": 6295.0,
+    "fees": 3617.0,
+    "funding (not in backtest)": -414.0,
+    "backtest": -7181.0,
+    "paper": -55240.0,
+    "residual_vs_desk_pnl": -155.95
+  },
+  "kill_switch": [
+    {
+      "sim_ts": "2026-03-02 08:20:30+00:00",
+      "to": "COOLDOWN",
+      "trigger": "drawdown",
+      "drawdown": 100241
+    },
+    {
+      "sim_ts": "2026-03-02 08:35:30+00:00",
+      "to": "ARMED",
+      "trigger": "cooldown_elapsed",
+      "drawdown": 114803
+    }
+  ],
+  "var_backtest": {
+    "observations": 479.0,
+    "confidence": 0.99,
+    "hs_exceedances": 14.0,
+    "hs_kupiec_p": 0.0006,
+    "hs_mean_var": 10831.0,
+    "fhs_exceedances": 7.0,
+    "fhs_kupiec_p": 0.3423,
+    "fhs_mean_var": 42336.0
+  }
+}
