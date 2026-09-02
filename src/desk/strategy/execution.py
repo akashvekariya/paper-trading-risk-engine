@@ -7,6 +7,12 @@ lose their queue position by cancelling and re-entering every decision.
 Orders are clipped to `max_clip_notional`. For the spread strategy that bounds legging risk: one
 leg can never run more than one clip ahead of its hedge, which keeps the book inside its net
 limit while both legs are worked over a few decisions.
+
+One working order per instrument: while any order is working (live, or with a cancel in flight)
+no new order is sent for that instrument; a stale order is cancelled and replaced at the next
+decision. The gateway checks limits as if every working order filled, so stacking a replacement
+on top of an order being cancelled double-counts it: in a fast market that turned genuine
+reductions into VaR and kill-switch rejects, which then tripped the reject-storm breaker.
 """
 
 from __future__ import annotations
@@ -74,6 +80,7 @@ def plan_orders(
     for sym, target in sorted(targets.items()):
         quote = quotes.get(sym)
         live = [w for w in working if w.symbol == sym and not w.cancel_requested]
+        in_flight = any(w.symbol == sym and w.cancel_requested for w in working)
         delta = target - positions.get(sym, 0)
         if quote is None or abs(delta) < max(1.0, band_frac * abs(target)):
             cancels += [w.order_id for w in live]
@@ -91,6 +98,8 @@ def plan_orders(
         if keep:
             continue
         cancels += [w.order_id for w in live]
+        if live or in_flight:  # replace at the next decision, once the venue has confirmed
+            continue
         tif = TimeInForce.GTC if passive else TimeInForce.IOC
         orders.append(OrderIntent(sym, side, qty, price, tif))
     return Plan(tuple(cancels), tuple(orders))

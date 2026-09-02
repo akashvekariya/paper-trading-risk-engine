@@ -78,6 +78,12 @@ def test_plan_passive_keeps_queue_and_respects_band() -> None:
     moved = WorkingOrder("o2", "ETFX", Side.BUY, Decimal("99.98"), 500)
     plan = plan_orders({"ETFX": 1500}, {"ETFX": 1000}, [moved], QUOTES, passive=True)
     assert plan.cancels == ("o2",)
+    assert plan.orders == ()  # no stacking: replace once the venue confirms the cancel
+    in_flight = WorkingOrder("o2", "ETFX", Side.BUY, Decimal("99.98"), 500, cancel_requested=True)
+    plan = plan_orders({"ETFX": 1500}, {"ETFX": 1000}, [in_flight], QUOTES, passive=True)
+    assert plan == plan_orders({"ETFX": 1500}, {"ETFX": 1000}, [in_flight], QUOTES, passive=True)
+    assert plan.orders == ()
+    plan = plan_orders({"ETFX": 1500}, {"ETFX": 1000}, [], QUOTES, passive=True)
     assert plan.orders[0].limit_price == Decimal("99.99")
     tiny = plan_orders({"ETFX": 1050}, {"ETFX": 1000}, [keep], QUOTES, passive=True)
     assert tiny.cancels == ("o1",)  # inside the no-trade band: stop working
@@ -108,9 +114,35 @@ def test_engine_counts_pending_cancels_in_reduce_only_mode() -> None:
     pending = WorkingOrder("w1", "ETFX", Side.SELL, Decimal("100.01"), 300, cancel_requested=True)
     decision = Decision(datetime(2026, 3, 2, 8, tzinfo=UTC), {"PERPX": 60000.0, "ETFX": 100.0})
     plan = engine.plan(trend, decision, {"ETFX": 1000}, [pending], allows_new_risk=False)
+    assert not [o for o in plan.orders if o.symbol == "ETFX"]  # wait for the cancel
+    plan = engine.plan(trend, decision, {"ETFX": 1000}, [], allows_new_risk=False)
     sells = [o for o in plan.orders if o.symbol == "ETFX"]
     assert sells
     assert sells[0].side is Side.SELL
-    assert sells[0].qty <= 700  # never more than position minus the sell already in flight
+    assert sells[0].qty == 1000  # flatten: the trend signal is flat
     assert sells[0].tif is TimeInForce.IOC  # de-risking crosses the spread ...
     assert sells[0].limit_price == Decimal("99.74")  # ... with 25 bps of room below the bid
+
+
+def test_backoff_parses_breaker_reason() -> None:
+    from desk.strategy.service import backoff_seconds
+
+    assert backoff_seconds("reject storm: blocked 12.5s more") == 12.5
+    assert backoff_seconds(None) == 30.0
+
+
+def test_conflation_feeds_every_quote_but_acts_on_the_latest_decision() -> None:
+    from desk.strategy.service import conflate
+
+    mr = SpreadMeanReversion()
+    engine = StrategyEngine([mr], interval_s=10)
+    t = datetime(2026, 3, 2, 8, 0, 0, tzinfo=UTC)
+    batch = []
+    for step in (0, 10, 20):
+        for sym, bid, ask in (("FUTA", "4999.75", "5000.25"), ("FUTB", "1999.9", "2000.1")):
+            quote = make_quote(sym, bid, ask, ts=t + timedelta(seconds=step))
+            batch.append({"type": "QUOTE", "json": quote.model_dump_json()})
+    latest = conflate(engine, batch)
+    assert latest is not None
+    assert latest.ts == t + timedelta(seconds=20)
+    assert mr.n == 3  # every decision instant still updated the signal

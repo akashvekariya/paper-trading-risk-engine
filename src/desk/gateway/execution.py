@@ -67,7 +67,7 @@ class ExecReportsMixin:
     async def _load_order(self, order_id: UUID | None) -> Order | None:
         if order_id is None:
             return None
-        return self.state.open_orders.get(order_id) or await self.repo.get_order(order_id)
+        return self.state.latest.get(order_id) or await self.repo.get_order(order_id)
 
     async def _dispatch(self, order: Order, report: ExecReport) -> list[Coroutine[Any, Any, None]]:
         if report.exec_type is ExecType.ACK:

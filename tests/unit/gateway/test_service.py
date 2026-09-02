@@ -5,6 +5,8 @@ from __future__ import annotations
 from datetime import timedelta
 from decimal import Decimal
 
+import pytest
+
 from desk.domain.enums import ExecType, KillSwitchStatus, OrderStatus, Side
 from desk.domain.models import ExecReport, OrderRequest
 from desk.domain.risk.limits import RiskLimits
@@ -137,3 +139,44 @@ async def test_late_cancel_flag_write_does_not_overwrite_a_fill(limits: RiskLimi
     )  # fmt: skip
     await repo.update_order(stale, event)
     assert repo.orders[o.order_id].status is OrderStatus.FILLED
+
+
+async def test_cancel_racing_a_fill_does_not_resurrect_the_order(limits: RiskLimits) -> None:
+    """Regression: cancel() read the order, waited for the lock while a fill finished it, then
+    flagged the stale copy and put a FILLED order back in the open book (found by a multi-seed
+    run: the zombie blocked the strategy's instrument for the rest of the session)."""
+    import asyncio
+
+    svc = build_service(limits)
+    o = (await svc.submit(req("zombie", qty=100))).order
+    await svc.on_exec_report(ack(o.order_id))
+    await svc.lock.acquire()
+    task = asyncio.create_task(svc.cancel(o.order_id))
+    await asyncio.sleep(0)  # cancel() has read the ACKED order and now waits for the lock
+    acked = svc.state.open_orders[o.order_id]
+    from desk.domain.enums import OrderEventType
+    from desk.domain.state_machine import OrderEvent, apply_event
+
+    filled = apply_event(
+        acked, OrderEvent(type=OrderEventType.FILL, ts=T0, qty=100, price=Decimal("100.01"))
+    )
+    svc.state.put_order(filled)  # the fill lands while cancel() waits
+    svc.lock.release()
+    from desk.gateway.service import OrderNotCancellableError
+
+    with pytest.raises(OrderNotCancellableError):
+        await task
+    assert o.order_id not in svc.state.open_orders
+    assert svc.state.latest[o.order_id].status is OrderStatus.FILLED
+
+
+def test_state_ignores_an_older_copy(limits: RiskLimits) -> None:
+    from desk.gateway.state import DeskState
+    from tests.factories import make_order
+
+    state = DeskState()
+    order = make_order()
+    newer = order.model_copy(update={"version": 3})
+    state.put_order(newer)
+    state.put_order(order)
+    assert state.latest[order.order_id].version == 3

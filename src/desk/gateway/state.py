@@ -21,6 +21,7 @@ class DeskState:
     positions: dict[tuple[str, str], Position] = field(default_factory=dict)
     open_orders: dict[UUID, Order] = field(default_factory=dict)
     by_client: dict[tuple[str, str], Order] = field(default_factory=dict)
+    latest: dict[UUID, Order] = field(default_factory=dict)  # newest version seen, by order id
     created_mono: dict[UUID, float] = field(default_factory=dict)
     kill_switch: KillSwitchState | None = None
     rate: dict[str, RateWindow] = field(default_factory=dict)
@@ -33,6 +34,10 @@ class DeskState:
         )
 
     def put_order(self, order: Order) -> None:
+        current = self.latest.get(order.order_id)
+        if current is not None and current.version > order.version:
+            return  # never let an older copy replace a newer one
+        self.latest[order.order_id] = order
         self.by_client[(order.strategy_id, order.client_order_id)] = order
         if order.status.is_open:
             self.open_orders[order.order_id] = order
@@ -43,6 +48,7 @@ class DeskState:
     def forget(self, order: Order) -> None:
         """Undo `put_order` for an order whose persistence failed."""
         self.by_client.pop((order.strategy_id, order.client_order_id), None)
+        self.latest.pop(order.order_id, None)
         self.open_orders.pop(order.order_id, None)
         self.created_mono.pop(order.order_id, None)
 

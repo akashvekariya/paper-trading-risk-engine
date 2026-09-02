@@ -254,15 +254,18 @@ class DeskService(ExecReportsMixin):
     # ---- cancels ----------------------------------------------------------------------------
 
     async def get_order(self, order_id: UUID) -> Order:
-        order = self.state.open_orders.get(order_id) or await self.repo.get_order(order_id)
+        """Newest version: memory first (it can be ahead of a deferred database write)."""
+        order = self.state.latest.get(order_id) or await self.repo.get_order(order_id)
         if order is None:
             raise OrderNotFoundError(str(order_id))
         return order
 
     async def cancel(self, order_id: UUID) -> Order:
-        known = self.state.open_orders.get(order_id) or await self.get_order(order_id)
+        known = await self.get_order(order_id)
         async with self.lock:
-            order = self.state.open_orders.get(order_id) or known
+            # Re-read under the lock: a fill or cancel may have landed while we waited, and
+            # acting on the stale copy would put a finished order back in the open book.
+            order = self.state.latest.get(order_id) or known
             if order.status.is_terminal:
                 raise OrderNotCancellableError(f"order is {order.status}")
             if order.cancel_requested:

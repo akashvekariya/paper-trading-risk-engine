@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import re
+import time
+
 from desk.bus import streams
 from desk.config import StrategySettings
 from desk.domain.models import OrderRequest, Quote
@@ -12,6 +15,14 @@ from desk.strategy.engine import Decision, StrategyEngine, client_order_id, defa
 from desk.strategy.strategies import Strategy
 
 log = get_logger(__name__)
+_BLOCKED = re.compile(r"blocked ([0-9.]+)s more")
+_blocked_until: dict[str, float] = {}
+
+
+def backoff_seconds(detail: str | None, default: float = 30.0) -> float:
+    """How long the gateway's reject-storm breaker blocks this book (parsed from its reason)."""
+    match = _BLOCKED.search(detail or "")
+    return float(match.group(1)) if match else default
 
 
 async def execute_decision(
@@ -25,6 +36,9 @@ async def execute_decision(
 async def _run_strategy(
     engine: StrategyEngine, client: GatewayClient, strat: Strategy, decision: Decision, allows: bool
 ) -> None:
+    # A blocked book stays quiet until the breaker releases it, instead of adding to the storm.
+    if time.monotonic() < _blocked_until.get(strat.strategy_id, 0.0):
+        return
     positions = await client.positions(strat.strategy_id)
     working = await client.working_orders(strat.strategy_id)
     plan = engine.plan(strat, decision, positions, working, allows_new_risk=allows)
@@ -41,9 +55,30 @@ async def _run_strategy(
             tif=intent.tif,
         )
         body = await client.place(req)
-        if body["status"] == "REJECTED":
-            log.info("order_rejected", strategy=strat.strategy_id, symbol=intent.symbol,
-                     reason=body["reject_reason"], detail=body["reject_detail"])  # fmt: skip
+        if body["status"] != "REJECTED":
+            continue
+        log.info("order_rejected", strategy=strat.strategy_id, symbol=intent.symbol,
+                 reason=body["reject_reason"], detail=body["reject_detail"])  # fmt: skip
+        if body["reject_reason"] == "REJECT_STORM":
+            wait = backoff_seconds(body["reject_detail"])
+            _blocked_until[strat.strategy_id] = time.monotonic() + wait
+            log.warning("strategy_backing_off", strategy=strat.strategy_id, seconds=wait)
+            return
+
+
+def conflate(engine: StrategyEngine, batch: list[streams.Fields]) -> Decision | None:
+    """Feed every quote (signals see every decision instant) but return only the newest decision.
+
+    If the service falls behind the stream, acting on each stale decision in turn would fire a
+    burst of orders priced off old quotes: the rate limit and the reject-storm breaker would
+    stop the book. Conflating to the latest decision is what a live desk does when behind.
+    """
+    latest = None
+    for fields in batch:
+        decision = engine.on_quote(Quote.model_validate_json(fields["json"]))
+        if decision is not None:
+            latest = decision
+    return latest
 
 
 async def run(settings: StrategySettings) -> None:
@@ -56,15 +91,15 @@ async def run(settings: StrategySettings) -> None:
     await client.wait_ready()
     stop = stop_on_signals()
 
-    async def on_tick(_: str, fields: streams.Fields) -> None:
-        decision = engine.on_quote(Quote.model_validate_json(fields["json"]))
-        if decision is not None:
-            await execute_decision(engine, client, decision)
+    async def on_batch(batch: list[streams.Fields]) -> None:
+        latest = conflate(engine, batch)
+        if latest is not None:
+            await execute_decision(engine, client, latest)
 
     log.info("strategy_started", strategies=[s.strategy_id for s in engine.strategies])
     try:
-        await streams.consume(
-            redis, [streams.TICKS], "strategy", settings.consumer_name, on_tick, stop
+        await streams.consume_batches(
+            redis, streams.TICKS, "strategy", settings.consumer_name, on_batch, stop
         )
     finally:
         await client.close()
