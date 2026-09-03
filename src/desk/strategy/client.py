@@ -76,9 +76,15 @@ class GatewayClient:
         resp.raise_for_status()
         return bool(resp.json()["allows_new_risk"])
 
-    async def place(self, req: OrderRequest) -> dict[str, Any]:
+    async def place(self, req: OrderRequest) -> dict[str, Any] | None:
+        """The gateway's order record, or None if this client order id was already used for a
+        different order (409): after a restart the strategy can recompute a decision it had
+        already acted on, and the gateway rightly refuses to book a second, different order."""
         resp = await self._call("POST", "/orders", content=req.model_dump_json(),
                                 headers={"content-type": "application/json"})  # fmt: skip
+        if resp.status_code == 409:
+            log.warning("client_order_id_conflict", client_order_id=req.client_order_id)
+            return None
         resp.raise_for_status()
         body: dict[str, Any] = resp.json()
         return body

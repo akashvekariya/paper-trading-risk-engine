@@ -146,3 +146,43 @@ def test_conflation_feeds_every_quote_but_acts_on_the_latest_decision() -> None:
     assert latest is not None
     assert latest.ts == t + timedelta(seconds=20)
     assert mr.n == 3  # every decision instant still updated the signal
+
+
+async def test_decision_survives_gateway_errors_and_conflicts() -> None:
+    import httpx
+
+    from desk.strategy.client import GatewayClient
+    from desk.strategy.engine import Decision
+    from desk.strategy.service import execute_decision
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/risk/killswitch":
+            return httpx.Response(200, json={"allows_new_risk": True})
+        if request.url.path == "/positions":
+            return httpx.Response(200, json=[])
+        if request.url.path == "/orders" and request.method == "GET":
+            return httpx.Response(200, json=[])
+        if request.url.path == "/orders":
+            return httpx.Response(409, json={"detail": "conflict"})
+        return httpx.Response(503)
+
+    trend = TrendVolTarget(TrendParams(min_obs=1))
+    engine = StrategyEngine([trend], interval_s=10)
+    engine.quotes = dict(QUOTES) | {"PERPX": make_quote("PERPX", "59999.5", "60000.5")}
+    price = 100.0
+    for i in range(40):
+        price *= math.exp(0.001 + 0.0005 * (-1) ** i)
+        trend.on_sample({"PERPX": 60000.0, "ETFX": price})
+    client = GatewayClient("http://gateway", retries=1)
+    client._http = httpx.AsyncClient(
+        base_url="http://gateway", transport=httpx.MockTransport(handler)
+    )
+    decision = Decision(datetime(2026, 3, 2, 8, tzinfo=UTC), {"PERPX": 60000.0, "ETFX": price})
+    await execute_decision(engine, client, decision)  # 409 on place: logged, not raised
+
+    def down(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("gateway down")
+
+    client._http = httpx.AsyncClient(base_url="http://gateway", transport=httpx.MockTransport(down))
+    await execute_decision(engine, client, decision)  # unreachable gateway: decision skipped
+    await client.close()

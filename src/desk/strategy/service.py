@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 import time
 
+import httpx
+
 from desk.bus import streams
 from desk.config import StrategySettings
 from desk.domain.models import OrderRequest, Quote
@@ -28,9 +30,14 @@ def backoff_seconds(detail: str | None, default: float = 30.0) -> float:
 async def execute_decision(
     engine: StrategyEngine, client: GatewayClient, decision: Decision
 ) -> None:
-    allows = await client.allows_new_risk()
-    for strat in engine.strategies:
-        await _run_strategy(engine, client, strat, decision, allows)
+    """Act on one decision. If the gateway is unreachable or slow, skip the decision: the next
+    one recomputes targets from fresh positions, so nothing is lost by not retrying it."""
+    try:
+        allows = await client.allows_new_risk()
+        for strat in engine.strategies:
+            await _run_strategy(engine, client, strat, decision, allows)
+    except httpx.HTTPError as exc:
+        log.warning("decision_skipped", ts=decision.ts.isoformat(), error=repr(exc))
 
 
 async def _run_strategy(
@@ -55,7 +62,7 @@ async def _run_strategy(
             tif=intent.tif,
         )
         body = await client.place(req)
-        if body["status"] != "REJECTED":
+        if body is None or body["status"] != "REJECTED":
             continue
         log.info("order_rejected", strategy=strat.strategy_id, symbol=intent.symbol,
                  reason=body["reject_reason"], detail=body["reject_detail"])  # fmt: skip
