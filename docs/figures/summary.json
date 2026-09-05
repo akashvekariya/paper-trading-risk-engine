@@ -8,89 +8,88 @@
     ]
   },
   "counts": {
-    "orders": 1278,
-    "fills": 849,
+    "orders": 1140,
+    "fills": 766,
     "funding_payments": 2,
-    "risk_rejects": 3,
+    "risk_rejects": 1,
     "reject_reasons": {
-      "VAR_LIMIT": 2,
       "NET_EXPOSURE": 1
     }
   },
   "attribution": {
     "mr_spread": {
-      "signal": -16995.0,
-      "execution": 1004.0,
-      "fees": -1803.0,
+      "signal": -12239.0,
+      "execution": 1152.0,
+      "fees": -1727.0,
       "funding": 0.0,
-      "total": -17794.0
+      "total": -12813.0
     },
     "trend_vt": {
-      "signal": -35517.0,
-      "execution": -372.0,
-      "fees": -1815.0,
+      "signal": -38654.0,
+      "execution": -26.0,
+      "fees": -2061.0,
       "funding": 414.0,
-      "total": -37291.0
+      "total": -40327.0
     },
     "DESK": {
-      "signal": -52512.0,
-      "execution": 631.0,
-      "fees": -3617.0,
+      "signal": -50893.0,
+      "execution": 1126.0,
+      "fees": -3788.0,
       "funding": 414.0,
-      "total": -55084.0
+      "total": -53141.0
     }
   },
   "implementation_shortfall_bps": {
     "mr_spread | aggressive (IOC)": {
-      "orders": 424,
-      "fill_rate": 0.624,
-      "notional": 177695406.25,
-      "exec_bps": -0.056,
-      "opp_bps": 0.389,
-      "fee_bps": 0.101,
-      "total_bps": 0.434
+      "orders": 415,
+      "fill_rate": 0.637,
+      "notional": 172886626.5,
+      "exec_bps": -0.067,
+      "opp_bps": 0.328,
+      "fee_bps": 0.1,
+      "total_bps": 0.361
     },
     "trend_vt | aggressive (IOC)": {
-      "orders": 8,
+      "orders": 6,
       "fill_rate": 1.0,
-      "notional": 2696658.692,
-      "exec_bps": 7.897,
+      "notional": 2529164.168,
+      "exec_bps": 8.247,
       "opp_bps": 0.0,
-      "fee_bps": 1.337,
-      "total_bps": 9.234
+      "fee_bps": 1.343,
+      "total_bps": 9.589
     },
     "trend_vt | passive (GTC)": {
-      "orders": 843,
-      "fill_rate": 0.549,
-      "notional": 58229572.69,
-      "exec_bps": -0.302,
-      "opp_bps": 2.615,
-      "fee_bps": 0.25,
-      "total_bps": 2.563
+      "orders": 718,
+      "fill_rate": 0.581,
+      "notional": 55727269.64,
+      "exec_bps": -0.37,
+      "opp_bps": 2.892,
+      "fee_bps": 0.309,
+      "total_bps": 2.832
     }
   },
   "backtest_vs_paper": {
-    "tracking (normal)": 27603.0,
-    "tracking (kill switch)": 10958.0,
-    "execution vs mid": 6295.0,
-    "fees": 3617.0,
+    "tracking (normal)": 27394.0,
+    "tracking (kill switch)": 9233.0,
+    "execution vs mid": 6133.0,
+    "fees": 3788.0,
     "funding (not in backtest)": -414.0,
     "backtest": -7181.0,
-    "paper": -55240.0,
-    "residual_vs_desk_pnl": -155.95
+    "paper": -53316.0,
+    "residual_vs_desk_pnl": -174.53
   },
   "kill_switch": [
     {
-      "sim_ts": "2026-03-02 08:20:30+00:00",
+      "sim_ts": "2026-03-02 08:20:40+00:00",
       "to": "COOLDOWN",
       "trigger": "drawdown",
-      "drawdown": 100241
+      "drawdown": 100267
     },
     {
-      "sim_ts": "2026-03-02 08:35:30+00:00",
+      "sim_ts": "2026-03-02 08:35:40+00:00",
       "to": "ARMED",
       "trigger": "cooldown_elapsed",
-      "drawdown": 114803
+      "drawdown": 111570
     }
   ],
   "var_backtest": {
@@ -98,9 +97,9 @@
     "confidence": 0.99,
     "hs_exceedances": 14.0,
     "hs_kupiec_p": 0.0006,
-    "hs_mean_var": 10831.0,
-    "fhs_exceedances": 7.0,
-    "fhs_kupiec_p": 0.3423,
-    "fhs_mean_var": 42336.0
+    "hs_mean_var": 10361.0,
+    "fhs_exceedances": 8.0,
+    "fhs_kupiec_p": 0.1787,
+    "fhs_mean_var": 38627.0
   }
 }

@@ -92,6 +92,8 @@ make analysis    # post-trade report (JSON) from the running stack
 make figures     # same, and write PNGs to docs/figures
 make load        # k6 load test against the gateway (pulls grafana/k6 once)
 make calibrate   # suggested limits vs configured limits
+make notebook    # JupyterLab on http://127.0.0.1:18889 with the post-trade notebook
+make insight     # Redis Insight on http://127.0.0.1:15540 (add database: host redis, port 6379)
 make down        # stop and delete volumes
 ```
 
@@ -120,61 +122,97 @@ Full methodology, with how each number is sized: [docs/risk-methodology.md](docs
 ## Results: one seeded session
 
 Seed 42, nine simulated hours (07:30 to 16:30 UTC) run through the full compose stack at 30x;
-stress event 08:20 to 08:30. Figures and `summary.json` come from `make figures`; they are
-regenerated from the database, not drawn by hand.
+stress event 08:20 to 08:30. Figures and `summary.json` come from `make figures`, and
+`notebooks/post_trade.ipynb` was executed against the same session in the JupyterLab container
+(`make notebook`, `make notebook-run`); nothing is drawn by hand.
+
+**Read these numbers as a demonstration, not as evidence of anything about strategies.** The
+stress scenario (opening gap, front-loaded crash, basis dislocation) and the limits were
+calibrated against each other with the in-process replay so that the kill switch is exercised:
+the scenario is built to hurt a desk that is long the melt-up and short the spread's
+dislocation. The full stack has been run with three seeds (below); seed 42 is the one shown.
 
 | | |
 | --- | --- |
-| Orders / fills | 1,278 / 849 |
-| Risk rejects | 3 (2 `VAR_LIMIT` while volatility was spiking, 1 `NET_EXPOSURE` while legging into the spread) |
+| Orders / fills | 1,140 / 766 |
+| Risk rejects | 1 (`NET_EXPOSURE` while legging into the spread) |
 | Funding settlements | 2 (08:00 and 16:00), +$414: the trend book was short the perp and received |
-| Kill switch | tripped at 08:20:30, 30 seconds into the stress event, drawdown $100.2k; re-armed after the 15-minute cooldown at 08:35:30 |
-| Desk P&L | -$55.1k (spread -$17.8k, trend -$37.3k) |
-| Reconciliation | clean: positions, 1,278 orders, P&L at the last snapshot, cash view and the venue's ledger all tie out |
+| Kill switch | tripped at 08:20:40, 40 seconds into the stress event, drawdown $100.3k; re-armed after the 15-minute cooldown at 08:35:40 |
+| Desk P&L | -$53.1k (spread -$12.8k, trend -$40.3k) |
+| Reconciliation | clean: positions, 1,140 orders, P&L at the last snapshot, cash view and the venue's ledger all tie out |
 
 ![market](docs/figures/market.png)
 
 **Kill switch.** The opening gap of the stress event (perp -3%, index futures -1.2%) hit a desk
-that was long the melt-up. The switch tripped on the next marks, open orders were cancelled,
-and the strategies cut risk with IOC orders 25 bps through the touch. An earlier version exited
-passively, then with IOCs at the touch; neither filled in a falling market and, on the same seed,
-the desk lost $153k instead of $86k in a 30-minute test session. That change is in the
-methodology.
+that was long the melt-up. The switch tripped once the drawdown crossed $100k, open orders were
+cancelled, and the strategies cut risk with IOC orders 25 bps through the touch. An earlier
+version exited passively, then with IOCs at the touch; neither filled in a falling market and,
+on the same seed, the desk lost $153k instead of $86k in a 30-minute test session. That change
+is in the methodology.
 
 ![drawdown and kill switch](docs/figures/drawdown_kill_switch.png)
 
 **P&L attribution.** `total = signal - execution cost - fees + funding`, exact at every snapshot.
-Signal (trades valued at their arrival mids) explains almost all of the loss: -$52.5k. Execution
-against arrival is slightly positive (+$0.6k) because passive fills land below the arrival mid,
-fees cost $3.6k and funding paid the desk $0.4k.
+Signal (trades valued at their arrival mids) explains almost all of the loss: -$50.9k. Execution
+against arrival is positive (+$1.1k) because passive fills land below the arrival mid, fees cost
+$3.8k and funding paid the desk $0.4k.
 
 ![P&L attribution](docs/figures/pnl_attribution.png)
 
 **Implementation shortfall** (bps of arrival notional, positive = cost). The spread strategy's
-IOCs cost 0.43 bps all-in with a 62% fill rate. The trend strategy's passive orders cost 2.6 bps,
-almost all of it opportunity cost: 45% of the quantity never filled, mostly when the price ran
-away. The eight de-risking IOCs under the kill switch cost 9.2 bps, the price of getting out.
+IOCs cost 0.36 bps all-in with a 64% fill rate. The trend strategy's passive orders cost 2.8 bps,
+almost all of it opportunity cost: 42% of the quantity never filled, mostly when the price ran
+away. The six de-risking IOCs under the kill switch cost 9.6 bps, the price of getting out.
 
 ![implementation shortfall](docs/figures/implementation_shortfall.png)
 
 **Backtest vs paper.** The vectorised backtest (same signal code, same recorded ticks, trades at
-mid, no costs, latency or limits) lost $7.2k; the desk lost $55.2k. The $48.1k gap splits
-exactly into: position tracking outside the kill switch $27.6k (unfilled passive orders, the
+mid, no costs, latency or limits) lost $7.2k; the desk lost $53.3k. The $46.1k gap splits
+exactly into: position tracking outside the kill switch $27.4k (unfilled passive orders, the
 no-trade band, clipping, latency), tracking while the kill switch held the desk reduce-only
-$11.0k, execution against the mid at the fill instant $6.3k, fees $3.6k, and funding the
+$9.2k, execution against the mid at the fill instant $6.1k, fees $3.8k, and funding the
 backtest ignores (-$0.4k). The two views of execution disagree on purpose: passive fills look
 cheap against the arrival mid and expensive against the mid when they fill, which is adverse
-selection. The paper P&L recomputed on the tick grid differs from the desk's own P&L by $156.
+selection. The paper P&L recomputed on the tick grid differs from the desk's own P&L by $175.
 
 ![backtest vs paper](docs/figures/backtest_vs_paper.png)
 
 **VaR backtest** on 479 one-minute desk P&L observations at 99% (4.8 exceedances expected).
-Historical simulation (60-minute window): 14 exceedances, Kupiec p = 0.0006, rejected. Filtered
-historical simulation: 7 exceedances, p = 0.34. The chart shows why: HS keeps the stress minute
-in its window for exactly an hour and then drops it (the ghost effect), while FHS rescales to the
-current volatility and decays smoothly.
+Historical simulation (60-minute window): 14 exceedances, Kupiec p = 0.0006, rejected.
+Filtered historical simulation: 8 exceedances, p = 0.18, not rejected. The chart shows the
+difference: HS keeps the stress minute in its window for exactly an hour and then drops it (the
+ghost effect), while FHS rescales to the current volatility and decays smoothly.
 
 ![VaR backtest](docs/figures/var_backtest.png)
+
+### Seeds and reproducibility
+
+The market path is deterministic for a seed (the backtest column is identical across runs of a
+seed), but trading is not: fills depend on how wall-clock scheduling interleaves the services, so
+two full-stack runs of the same seed differ. The in-process replay (`desk.replay`) is fully
+deterministic.
+
+Full-stack runs of the final code (seed 42 alone at 30x; seeds 7 and 11 side by side at 20x):
+
+| Seed | Orders / fills | Risk rejects | Kill switch tripped | Desk P&L | Backtest | Gap | Recon |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 42 | 1,140 / 766 | 1 | 08:20:40, drawdown $100.3k | -$53.1k | -$7.2k | $46.1k | clean |
+| 7 | 968 / 684 | 3 | 08:20:00, drawdown $103.4k | -$33.0k | -$10.8k | $22.7k | clean |
+| 11 | 1,236 / 829 | 1 | 08:20:22, drawdown $100.0k | -$58.3k | -$19.9k | $38.5k | clean |
+
+On every seed the switch trips within 40 seconds of the stress event and re-arms 15 minutes
+later; that is what the calibration was for, not a finding. Across runs of the same seed the
+desk's P&L moved by a few thousand dollars (seed 42 earlier gave -$55.1k and -$59.3k).
+
+**What the extra seeds found.** Before the last fixes, seeds 7 and 11 lost $92k and $141k, with
+406 and 3,402 `REJECT_STORM` rejects. The strategy replaced orders in the same decision as it
+cancelled them; the gateway, which counts working orders as if they fill, saw the pair as new
+risk, refused genuine reductions in the crash, and the reject-storm breaker then blocked the book
+while it needed to get out. A cancel that raced a fill also put a filled order back in the
+gateway's open book, where it blocked its instrument for the rest of the session. Seed 42 and the
+deterministic replay had hidden both: they need wall-clock timing to show up. The fixes (one
+working order per instrument, conflation when behind, re-reading the newest order under the lock)
+are in `docs/risk-methodology.md` and the commit history, with a regression test for the race.
 
 **Load test** (k6, `make load`, Docker Desktop on a laptop; each iteration places a 1-share order
 and cancels it). The risk decision itself takes about 0.3 ms per order in-process; throughput is
@@ -182,16 +220,19 @@ bound by Postgres commit latency.
 
 | Orders/s (requests/s with cancels) | place p50 | p95 | p99 | errors |
 | --- | --- | --- | --- | --- |
-| 50 (100) | 9.9 ms | 329 ms | 674 ms | 0 |
+| 50 (100), the script's default; all gates pass (b) | 14.6 ms | 274 ms | 921 ms | 0 |
 | 100 (200) | 65 ms | 1.0 s | 1.8 s | 0 |
 | 100 (200), `synchronous_commit=off` (a) | 14 ms | 150 ms | 252 ms | 0 |
 
 (a) Diagnostic run, made before venue-report status writes also moved out of the lock; it showed
 the bottleneck was commit latency (fsync), not Python.
+(b) Gates in `load/orders.js`: failed requests < 1%, checks > 99%, place p50 < 50 ms,
+p95 < 500 ms. Run on the final code: 1,465 iterations in 30 s (48.8/s, 36 dropped). An earlier
+run with the same gates, before the last gateway fixes, gave 7.9 / 121 / 631 ms: run-to-run
+noise on a shared laptop is of that order.
 
 Before the gateway's database writes were moved out of its lock (ADR 0005), 100 orders/s ran at
 a 262 ms median.
-
 
 ## Engineering
 

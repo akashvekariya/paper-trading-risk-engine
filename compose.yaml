@@ -195,6 +195,7 @@ services:
   redisinsight:
     image: redis/redisinsight:2.70.0
     profiles: ["insight"]
+    # In the UI: "Add Redis database", host "redis", port 6379 (the compose service name).
     ports:
       - "127.0.0.1:${REDISINSIGHT_PORT:-15540}:5540"
     depends_on:

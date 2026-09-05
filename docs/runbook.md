@@ -121,11 +121,16 @@ ledger (the fills or funding table), then rebuild positions from the ledger and 
 ## 4. Reject storms and other rejects
 
 A book that gets 8 rejects in 10 s is blocked for 30 s (`REJECT_STORM`). It means the client is
-looping on refused orders. Look at the reasons first:
+looping on refused orders; the desk's own strategies back off for the blocked period. Look at the
+reasons first:
 
 ```bash
 curl -s '127.0.0.1:18000/risk/events?limit=50' | jq '.[] | {strategy_id, reason, detail}'
 ```
+
+A storm of `VAR_LIMIT` or `KILL_SWITCH` rejects on orders that look like reductions usually means
+the client stacked a replacement on an order whose cancel was still in flight (the gateway counts
+both). The strategies avoid this by keeping one working order per instrument.
 
 `STALE_PRICE` means the instrument's last quote is older than `max_quote_age_s` (5 simulated
 seconds): check the market simulator and the `gateway-md` consumer group lag
@@ -137,7 +142,8 @@ the covariance estimate rises and new risk is refused.
 ```bash
 docker compose ps                                  # health of every service
 docker compose logs -f gateway strategy            # structured JSON logs
-docker compose --profile insight up -d redisinsight # Redis Insight on 127.0.0.1:15540
+docker compose --profile insight up -d redisinsight # Redis Insight on 127.0.0.1:15540;
+                                                   # add a database: host redis, port 6379
 uv run python scripts/check_grafana.py             # datasource, dashboard, alert, every panel query
 redis-cli -p 16379 XINFO GROUPS venue.reports      # consumer lag and pending
 ```

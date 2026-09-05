@@ -60,6 +60,24 @@ legging risk (one leg can run at most one clip ahead of its hedge, inside the $2
 limit). Trend works one passive limit per instrument and keeps it while it is still right, to
 keep its queue position.
 
+Two execution rules came out of running more seeds through the full stack:
+
+- **One working order per instrument.** The gateway counts working orders as if they will fill,
+  including orders whose cancel is still in flight. A replacement sent in the same decision as
+  the cancel of the order it replaces is therefore counted twice: in the stress event a genuine
+  reduction was refused as new risk (`VAR_LIMIT`, then `KILL_SWITCH`), the refusals tripped the
+  reject-storm breaker, and the blocked book could not de-risk for the rest of the crash. On
+  seeds 7 and 11 the desk lost $92k and $141k that way, with 406 and 3,402 breaker rejects. Now
+  a stale order is cancelled and its replacement goes out at the next decision, once the venue
+  has confirmed the cancel.
+- **Conflation.** When the strategy service falls behind the market data stream it still feeds
+  every quote to its signals, but acts only on the newest decision. Acting on each stale decision
+  in turn fires a burst of orders priced off old quotes, which the per-book rate limit and the
+  breaker then stop.
+
+A strategy whose book is blocked by the breaker also stays quiet until the block ends instead of
+adding to the storm.
+
 ## 4. Pre-trade limits
 
 Checks run in this order and stop at the first failure (cheap and state-free checks first).
@@ -149,7 +167,7 @@ in, but cannot add.
 - **Backtest:** exceedances of the one-step forecast, Kupiec proportion-of-failures test.
 
 On the seeded session (479 one-minute observations, 99%): HS has 14 exceedances against 4.8
-expected (Kupiec p = 0.0006, rejected), FHS has 7 (p = 0.34). HS also shows the ghost effect: the
+expected (Kupiec p = 0.0006, rejected), FHS has 8 (p = 0.18). HS also shows the ghost effect: the
 stress minute sets its VaR for exactly the length of the window, then vanishes from it.
 
 ## 7. Perp funding

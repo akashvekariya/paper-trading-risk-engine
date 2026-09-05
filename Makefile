@@ -5,7 +5,7 @@ UV ?= uv
 COMPOSE ?= docker compose
 PY := $(UV) run --frozen
 
-.PHONY: help install env lint fmt types test cov up down logs ps it load recon analysis figures calibrate clean
+.PHONY: help install env lint fmt types test cov up down logs ps it load recon analysis figures calibrate notebook notebook-run insight clean
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -59,6 +59,16 @@ analysis: ## post-trade analysis report (IS, attribution, backtest vs paper) fro
 
 figures: ## export docs/figures from the running stack's session
 	$(PY) python -m desk.analysis --figures docs/figures
+
+notebook: ## JupyterLab on http://127.0.0.1:18889 (token JUPYTER_TOKEN in .env)
+	$(COMPOSE) --profile notebook up -d --build jupyter
+
+notebook-run: ## execute notebooks/post_trade.ipynb against the running stack (output in the container)
+	$(COMPOSE) --profile notebook exec jupyter jupyter nbconvert --to notebook --execute \
+		notebooks/post_trade.ipynb --output /tmp/post_trade.executed.ipynb
+
+insight: ## Redis Insight on http://127.0.0.1:15540 (add database: host redis, port 6379)
+	$(COMPOSE) --profile insight up -d redisinsight
 
 calibrate: ## print suggested limits from the methodology inputs
 	$(PY) python -m desk.risk.calibrate
