@@ -42,7 +42,8 @@ def test_rate_limiter_never_admits_more_than_cap_per_window(gaps: list[float], c
             admitted.append(now)
         window = record(window, now)
     for t in admitted:
-        assert sum(1 for u in admitted if t - 1.0 < u <= t) <= cap
+        # same window arithmetic as the limiter (now - t < window), so float rounding agrees
+        assert sum(1 for u in admitted if 0.0 <= t - u < 1.0) <= cap
 
 
 @given(st.lists(st.floats(0, 3), min_size=1, max_size=100))
