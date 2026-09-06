@@ -25,3 +25,9 @@ analysis-output/
 .DS_Store
 .idea/
 .vscode/
+
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key

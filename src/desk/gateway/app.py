@@ -15,6 +15,7 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
+from desk import PROJECT_NAME, __version__
 from desk.bus import streams
 from desk.config import GatewaySettings
 from desk.domain.models import ExecReport, Quote
@@ -109,12 +110,12 @@ def create_app(
     """Production app when `service` is None; tests inject a service built on fakes."""
     if service is None:
         app = FastAPI(
-            title="paper-trading-desk gateway",
-            version="0.1.0",
+            title=PROJECT_NAME,
+            version=__version__,
             lifespan=_production_lifespan(settings or GatewaySettings()),
         )
     else:
-        app = FastAPI(title="paper-trading-desk gateway (test)", version="0.1.0")
+        app = FastAPI(title=PROJECT_NAME, version=__version__)
         app.state.service = service
     app.include_router(router)
 

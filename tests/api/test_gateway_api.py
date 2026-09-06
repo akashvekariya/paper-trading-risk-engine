@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 from fastapi.testclient import TestClient
 
+from desk import PROJECT_NAME, __version__
 from desk.domain.risk.limits import RiskLimits
 from desk.gateway.app import create_app
 from desk.gateway.publisher import MemoryVenuePublisher
@@ -213,3 +214,9 @@ def test_read_endpoints(client: TestClient) -> None:
     assert events[-1]["reason"] == "MAX_ORDER_QTY"
     listed = client.get("/orders", params={"strategy_id": "api-test"}).json()
     assert len(listed) == 1
+
+
+def test_openapi_metadata(client: TestClient) -> None:
+    info = client.get("/openapi.json").json()["info"]
+    assert info["title"] == PROJECT_NAME
+    assert info["version"] == __version__

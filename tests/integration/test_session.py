@@ -2,7 +2,7 @@
 
     uv run pytest -m integration -v -s tests/integration/test_session.py   (or: make it)
 
-Uses its own compose project (ptd-it) and its own host ports, so it does not touch a running dev
+Uses its own compose project (ptre-it) and its own host ports, so it does not touch a running dev
 stack. Set KEEP_STACK=1 to leave it running afterwards for inspection.
 """
 

@@ -1,6 +1,6 @@
 {
   "version": "1",
-  "name": "paper-trading-desk",
+  "name": "Paper Trading Risk Engine",
   "type": "collection",
   "ignore": ["node_modules", ".git"]
 }

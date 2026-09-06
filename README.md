@@ -1,13 +1,15 @@
-# paper-trading-desk
+# Paper Trading Risk Engine
 
-A risk-gated paper-trading desk: a small, event-driven trading stack run the way a prop desk runs
-strategies against a live market, except the market is simulated. Two strategies trade four
-fictional instruments; every order passes pre-trade risk checks; an intraday drawdown kill
-switch stops new risk; and after the session the desk can show where its P&L came from, prove
-its books tie out, and explain the gap between what it did and what the backtest said it would
-do.
+Follow a simulated order through risk checks, execution and reconciliation.
+Run a seeded session in memory or use Docker Compose to inspect the gateway,
+exchange simulator and Grafana dashboard. All orders stay in the simulator.
 
-Everything runs locally with `docker compose`, deterministically from a seed.
+From the repository root, run the following with Python 3.12 and uv.
+
+~~~bash
+uv sync --frozen
+uv run --frozen paper-trading-risk-engine --minutes 90
+~~~
 
 ## What is in it
 
@@ -79,7 +81,7 @@ make up          # builds the image, starts the desk and a 9-hour seeded session
 ```
 
 Then open Grafana at **http://127.0.0.1:13000** (user `admin`, password from `.env`, which
-`make up` creates from `.env.example`; dev-only) and the "Desk overview" dashboard. The gateway's
+`make up` creates from `.env.example`; dev-only) and the "Paper Trading Risk Engine" dashboard. The gateway's
 OpenAPI page is at http://127.0.0.1:18000/docs. The stress event starts 50 simulated minutes in
 (5 wall minutes at the default speed).
 
@@ -276,10 +278,7 @@ a 262 ms median.
    get distributions of drawdown, kill-switch trips and the backtest gap, and set the drawdown
    limit as a quantile instead of a fraction of VaR.
 
-## About the author
+## Author
 
-_Placeholder for the owner to fill in._
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+[Akash Vekariya](https://github.com/akashvekariya) created and maintains this project. It is
+distributed under the [MIT license](LICENSE).

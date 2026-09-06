@@ -1,12 +1,12 @@
-# paper-trading-desk: every published port is bound to 127.0.0.1.
+# paper-trading-risk-engine: every published port is bound to 127.0.0.1.
 # Default services: postgres, redis, migrate (one-shot), gateway, exchange, recorder, strategy,
 # marketsim (runs one seeded session, then exits), grafana.
 # Optional profiles: insight (Redis Insight), load (k6), notebook (JupyterLab), tools (recon).
 
-name: paper-trading-desk
+name: paper-trading-risk-engine
 
 x-desk-image: &desk-image
-  image: paper-trading-desk:dev
+  image: paper-trading-risk-engine:dev
   pull_policy: never
 
 x-desk-env: &desk-env
@@ -217,7 +217,7 @@ services:
         condition: service_healthy
 
   jupyter:
-    image: paper-trading-desk-notebook:dev
+    image: paper-trading-risk-engine-notebook:dev
     profiles: ["notebook"]
     build:
       context: .

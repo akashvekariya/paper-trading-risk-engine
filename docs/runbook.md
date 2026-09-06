@@ -1,8 +1,8 @@
 # Runbook
 
-Operational procedures for the paper-trading desk. Commands assume the repo root and a running
+Operational procedures for the paper trading risk engine. Commands assume the repo root and a running
 stack (`make up`). The gateway API is on `http://127.0.0.1:18000` (OpenAPI at `/docs`), Grafana on
-`http://127.0.0.1:13000` (dashboard "Desk overview").
+`http://127.0.0.1:13000` (dashboard "Paper Trading Risk Engine").
 
 ## 1. Kill switch
 

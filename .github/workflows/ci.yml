@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -56,7 +59,7 @@ jobs:
         run: uv run --frozen pytest -m integration -v -s tests/integration
       - name: Compose logs on failure
         if: failure()
-        run: docker compose -p ptd-it logs --no-color --tail=300
+        run: docker compose -p ptre-it logs --no-color --tail=300
       - name: Tear down
         if: always()
-        run: docker compose -p ptd-it down -v
+        run: docker compose -p ptre-it down -v

@@ -1,4 +1,4 @@
-"""Integration fixtures: one compose stack (project ptd-it, its own ports) for the whole run.
+"""Integration fixtures: one compose stack (project ptre-it, its own ports) for the whole run.
 
 The stack runs a fast seeded session; the Postgres repository tests use a separate, freshly
 migrated database on the same server. Set KEEP_STACK=1 to leave the stack up afterwards.
@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from tests.conftest import ROOT
 
-PROJECT = "ptd-it"
+PROJECT = "ptre-it"
 PORTS = {
     "PG_PORT": "25432",
     "REDIS_PORT": "26379",

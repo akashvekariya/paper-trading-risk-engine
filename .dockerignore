@@ -11,3 +11,9 @@ docs/figures
 notebooks/.ipynb_checkpoints
 analysis-output
 .env
+
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key

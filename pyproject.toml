@@ -1,9 +1,11 @@
 [project]
-name = "paper-trading-desk"
-version = "0.1.0"
-description = "A risk-gated, event-driven paper-trading desk: market simulator, strategies, order gateway with pre-trade risk, exchange simulator, reconciliation and post-trade analysis."
+name = "paper-trading-risk-engine"
+version = "0.2.0"
+description = "Simulate order flow, enforce pre-trade risk limits and reconcile positions and P&L."
 readme = "README.md"
 license = "MIT"
+authors = [{ name = "Akash Vekariya" }]
+maintainers = [{ name = "Akash Vekariya" }]
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "alembic==1.20.1",
@@ -20,6 +22,12 @@ dependencies = [
     "uvicorn==0.56.0",
     "uvloop==0.24.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/akashvekariya/paper-trading-risk-engine"
+
+[project.scripts]
+paper-trading-risk-engine = "desk.replay:main"
 
 [dependency-groups]
 dev = [

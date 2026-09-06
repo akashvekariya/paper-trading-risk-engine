@@ -292,7 +292,7 @@ PANELS: list[dict[str, Any]] = [
 def dashboard() -> dict[str, Any]:
     return {
         "uid": "desk-overview",
-        "title": "Desk overview",
+        "title": "Paper Trading Risk Engine",
         "tags": ["desk", "risk"],
         "timezone": "utc",
         "schemaVersion": 39,
@@ -303,7 +303,7 @@ def dashboard() -> dict[str, Any]:
         "panels": PANELS,
         "annotations": {"list": []},
         "templating": {"list": []},
-        "description": "Live view of the paper-trading desk. Time axis is wall-clock (when rows were written).",
+        "description": "Live view of the paper trading risk engine. Time axis is wall-clock (when rows were written).",
     }
 
 
